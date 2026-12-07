@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "age": {"type": "integer", "minimum": 0, "maximum": 120},
+    "sex": {"type": "string", "enum": ["female", "male", "other", "unknown"]},
+    "body_site": {"type": "string", "maxLength": 80},
+    "lesion_size_mm": {"type": "number", "exclusiveMinimum": 0, "maximum": 500},
+    "symptoms": {"type": "string", "maxLength": 1000}
+  }
+}

@@ -1,0 +1,1 @@
+"""DermaGuard API application package."""

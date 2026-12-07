@@ -1,0 +1,1 @@
+"""Skin photo diagnostic module."""

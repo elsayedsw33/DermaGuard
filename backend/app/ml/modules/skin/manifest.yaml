@@ -1,0 +1,32 @@
+code: skin
+predictor: app.ml.modules.skin.predictor:SkinPredictor
+name:
+  en: Skin photo model
+  ar: Skin photo model
+specialty: dermatology
+modality: photo
+input:
+  type: rgb_image
+  formats: [jpeg, png, webp]
+  minimum_dimensions: [224, 224]
+  maximum_size_mb: 10
+  maximum_pixels: 40000000
+  model_dimensions: [300, 300]
+  color_order: RGB
+  scaling: float32_0_255
+models:
+  malignancy:
+    file: benign_&_malignant_model.keras
+    sha256: 58eaa30eea97d4b25014a304a288ab32dcaeb153458507114217e01b8e2d20fd
+    version: skin-binary-58eaa30eea97
+    classes: [benign, malignant]
+  lesion_type:
+    file: best_model_final.keras
+    sha256: a71aedac0c1b729aaaaaf2c68b916171f4fffee3a4f37581b2b590194aaf2d6f
+    version: skin-type-a71aedac0c1b
+    classes: [akiec, bcc, bkl, df, mel, nv, scc, vasc]
+uncertainty_threshold: 0.60
+high_risk_classes: [mel, bcc, scc]
+alert_probability_threshold: 0.25
+alert_top_k: 2
+queue: skin_cpu

@@ -1,0 +1,50 @@
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+
+# Frontend
+node_modules/
+dist/
+coverage/
+.vite/
+/frontend/test-results/
+
+# Medical data and model artifacts (keep local; never commit patient data)
+/benmalignant_classifier.ipynb
+*.keras
+*.h5
+*.hdf5
+*.onnx
+*.pt
+*.pth
+*.ckpt
+models/
+!backend/app/models/
+!docs/models/
+data/
+uploads/
+*.dcm
+*.nii
+*.nii.gz
+
+# Tooling / OS
+.idea/
+.vscode/
+Thumbs.db
+Desktop.ini
+

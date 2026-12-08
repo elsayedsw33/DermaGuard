@@ -11,7 +11,7 @@ import {
 
 export default defineRailway(() => {
   const database = postgres("postgres");
-  const images = bucket("images");
+  const images = bucket("images", { region: "ams" });
   const models = volume("demo-models", { sizeMB: 1536 });
   const source = github("elsayedsw33/DermaGuard", { branch: "main" });
   const modelDemo = {

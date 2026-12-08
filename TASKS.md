@@ -97,6 +97,7 @@ This is the active plan for a single-clinic skin demo. The longer platform backl
 - [x] **D5.18 Sign-up page preview (FE/QA)** — Show the proposed clinic-owner registration form as a public preview.
       **AC:** Sign-in links to `/register`, and the preview links back to sign-in. Fictional fields and the disabled submission are clearly labeled in English and Arabic on desktop and mobile.
 - [x] **D5.19 Pre-push cleanup and defensive review (FE/BE/QA)** — Remove retired design-gallery files and local test output, keep fixtures and current workflow tests, and verify the source and dependency checks.
+- [x] **D5.20 Railway synthetic demo packaging (OPS/QA)** — Package the protected web service, private API and model worker. Verify the case page updates in place when inference completes.
 
 ## Deferred until after the demo
 

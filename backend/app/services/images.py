@@ -39,6 +39,7 @@ def _get_object_store(
     access_key: str,
     secret_key: str,
     region: str,
+    addressing_style: str,
 ) -> S3ObjectStore:
     return S3ObjectStore(
         endpoint_url=endpoint,
@@ -46,6 +47,7 @@ def _get_object_store(
         access_key=access_key,
         secret_key=secret_key,
         region=region,
+        addressing_style=addressing_style,
     )
 
 
@@ -114,6 +116,7 @@ def _configured_store(settings: Settings) -> S3ObjectStore:
         settings.s3_access_key,
         settings.s3_secret_key.get_secret_value(),
         settings.s3_region,
+        settings.s3_addressing_style,
     )
 
 

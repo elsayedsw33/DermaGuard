@@ -12,7 +12,7 @@ from app.repositories.auth import get_organization_by_slug
 from app.services.predictions import run_next_prediction
 
 
-async def run(*, once: bool, module_code: str | None = None) -> None:
+async def run(*, once: bool, module_code: str | None = None, require_models: bool = False) -> None:
     settings = get_settings()
     if settings.app_env not in {"development", "test"}:
         raise RuntimeError("The synthetic demo worker requires a development or test environment.")
@@ -38,7 +38,9 @@ async def run(*, once: bool, module_code: str | None = None) -> None:
                 models_dir=settings.models_dir,
                 profile=settings.demo_prediction_profile,
             )
-        except ModuleConfigurationError:
+        except ModuleConfigurationError as exc:
+            if require_models:
+                raise RuntimeError(f"The {code} demo model could not be initialized.") from exc
             logger.warning("demo_predictor_preload_failed", extra={"module_code": code})
     logger.info("demo_prediction_worker_ready")
     while True:
@@ -58,11 +60,14 @@ def main() -> None:
         "--once", action="store_true", help="Process at most one queued prediction."
     )
     parser.add_argument("--module", help="Poll only the selected demo module.")
+    parser.add_argument(
+        "--require-models", action="store_true", help="Exit if an enabled model fails to load."
+    )
     args = parser.parse_args()
 
     async def run_worker() -> None:
         try:
-            await run(once=args.once, module_code=args.module)
+            await run(once=args.once, module_code=args.module, require_models=args.require_models)
         finally:
             await get_engine().dispose()
 

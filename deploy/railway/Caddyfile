@@ -1,0 +1,18 @@
+:{$PORT:8080} {
+	handle /healthz {
+		respond "ok" 200
+	}
+
+	handle /api/v1/* {
+		reverse_proxy {$DERMAGUARD_API_TARGET:http://api.railway.internal:8000}
+	}
+
+	handle {
+		basic_auth {
+			{$DEMO_GATE_USERNAME} {$DEMO_GATE_PASSWORD_HASH}
+		}
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

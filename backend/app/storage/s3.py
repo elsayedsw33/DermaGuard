@@ -58,6 +58,7 @@ class S3ObjectStore:
         access_key: str,
         secret_key: str,
         region: str,
+        addressing_style: str = "auto",
     ) -> None:
         self._bucket = bucket
         self._client = cast(
@@ -68,7 +69,12 @@ class S3ObjectStore:
                 aws_access_key_id=access_key,
                 aws_secret_access_key=secret_key,
                 region_name=region,
-                config=Config(signature_version="s3v4", connect_timeout=5, read_timeout=10),
+                config=Config(
+                    signature_version="s3v4",
+                    s3={"addressing_style": addressing_style},
+                    connect_timeout=5,
+                    read_timeout=10,
+                ),
             ),
         )
         self._ready = False

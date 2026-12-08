@@ -179,7 +179,7 @@ test("a clinician uploads a synthetic photo, saves a visit, and reviews the resu
   const modelOutput = page.getByRole("region", { name: "Model output" });
   const review = page.getByRole("region", { name: "Clinician review" });
   const originalOutput =
-    await test.step("Wait for the local worker and verify the result", async () => {
+    await test.step("Watch the queued prediction complete without a page reload", async () => {
       await expect(caseLink).toHaveAttribute("href", `/cases?case=${caseId}`);
       await caseLink.click();
       await expect(
@@ -189,6 +189,12 @@ test("a clinician uploads a synthetic photo, saves a visit, and reviews the resu
         page.getByText("AI suggestion — requires clinician confirmation.", {
           exact: true,
         }),
+      ).toBeVisible();
+      const documentStartedAt = await page.evaluate(
+        () => performance.timeOrigin,
+      );
+      await expect(
+        modelOutput.getByText("The prediction is queued for processing."),
       ).toBeVisible();
 
       const binaryStage = modelOutput.getByRole("heading", {
@@ -202,6 +208,9 @@ test("a clinician uploads a synthetic photo, saves a visit, and reviews the resu
         timeout: (diseaseFirst ? 12 : 6) * 60_000,
       });
       await expect(predictionFailed).toHaveCount(0);
+      expect(await page.evaluate(() => performance.timeOrigin)).toBe(
+        documentStartedAt,
+      );
       const diseaseStage = modelOutput.getByRole("heading", {
         name: "Skin disease group",
       });

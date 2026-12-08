@@ -1,6 +1,7 @@
 """Synthetic checks for image validation, metadata removal, and private storage."""
 
 from io import BytesIO
+from urllib.parse import urlsplit
 
 import pytest
 from app.ml.adapters.raster import ImageValidationError, sanitize_image
@@ -99,6 +100,20 @@ def test_private_storage_uses_random_key_and_never_sets_public_acl() -> None:
     assert store._client.arguments["Body"] == image.contents
     assert store._client.arguments["CacheControl"] == "private, no-store"
     assert "ACL" not in store._client.arguments
+
+
+def test_virtual_hosted_bucket_uses_the_bucket_name_in_the_signed_host() -> None:
+    store = S3ObjectStore(
+        endpoint_url="https://storage.example.invalid",
+        bucket="fictional-private-bucket",
+        access_key="example-access-key",
+        secret_key="example-secret-key",
+        region="auto",
+        addressing_style="virtual",
+    )
+    url = urlsplit(store.signed_get_url(key="synthetic.png", expires_in=60))
+    assert url.hostname == "fictional-private-bucket.storage.example.invalid"
+    assert url.path == "/synthetic.png"
 
 
 def test_mri_accepts_opaque_rgba_exports_and_rejects_transparency() -> None:

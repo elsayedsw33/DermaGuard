@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     s3_access_key: str = "minioadmin"
     s3_secret_key: SecretStr = SecretStr("minioadmin")
     s3_region: str = "us-east-1"
+    s3_addressing_style: Literal["auto", "virtual", "path"] = "auto"
     signed_url_seconds: int = Field(default=60, ge=1, le=60)
     cors_origins: str = "http://localhost:5173"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"

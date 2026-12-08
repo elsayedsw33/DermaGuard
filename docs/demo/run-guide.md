@@ -2,6 +2,8 @@
 
 [Open the running demo](http://127.0.0.1:4173/) · [Open a fresh local run](http://127.0.0.1:5173/)
 
+For a hosted synthetic walkthrough with both models, see the [Railway demo setup](railway.md).
+
 Use the running demo link if the preview is already up. For a fresh run, make sure ports `5173` and `8000` are free. Use the bundled synthetic records.
 
 ## Start the demo

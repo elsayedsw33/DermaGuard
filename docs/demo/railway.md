@@ -4,7 +4,7 @@ This setup is for a private demonstration with synthetic records and images. It 
 
 ## Services
 
-Link the Railway CLI to a dedicated new demo project. From the repo root, run `npm ci` to install the Infrastructure as Code SDK and preview with `railway config plan`. Apply the reviewed configuration with `railway config apply`. The project configuration is in `.railway/railway.ts`. It provisions PostgreSQL, a private image bucket, and a 1.5 GB worker volume. Preview a plan only against the dedicated demo project.
+Link the Railway CLI to a dedicated new demo project. From the repo root, run `npm ci` to install the Infrastructure as Code SDK and preview with `railway config plan`. Apply the reviewed configuration with `railway config apply`. The project configuration is in `.railway/railway.ts`. It provisions PostgreSQL, a private image bucket, and a 1.5 GB worker volume. Preview a plan only against the dedicated demo project. On Windows, put the Railway CLI on `PATH` so the SDK can check its version during planning and applying.
 
 | Service | Dockerfile | Network |
 | --- | --- | --- |
@@ -51,7 +51,7 @@ Mount a volume at `/models` on `worker`. Upload the four files to that volume ov
 
 The worker checks the model hashes and fails startup if a selected model cannot load. Wait for `demo_prediction_worker_ready` in the worker log. The model weights and training notebooks belong outside Git and the Docker build context.
 
-The four files occupy about 938 MiB, and the local model process peaked at about 3.1 GiB of resident memory. Allow about 4 GiB for the worker initially and verify its actual memory use on Railway. The full stack exceeds the Free tier’s service, RAM, and volume limits. [Railway Free plan limits](https://docs.railway.com/pricing/free-plan)
+The four files occupy about 938 MiB, and the local model process peaked at about 3.1 GiB of resident memory. Allow about 4 GiB for the worker initially and verify its actual memory use on Railway. Before provisioning, check the workspace's effective limits for four services, a 1.5 GB worker volume in addition to the database volume, and at least 4 GiB of worker memory. Railway's `subscriptionPlanLimit` workspace API field reports these limits. The full stack exceeds the Free tier's limits, and the workspace's effective limits may differ from those listed for its plan. [Railway Free plan limits](https://docs.railway.com/pricing/free-plan)
 
 ## Share and verify
 

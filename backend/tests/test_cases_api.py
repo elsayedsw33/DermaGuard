@@ -13,10 +13,17 @@ from app.core.security import hash_password
 from app.db.base import Base
 from app.db.session import get_session
 from app.main import create_app
+from app.ml.adapters.raster import SanitizedImage
 from app.ml.base import ModelVersion, PredictionResult
-from app.ml.modules.skin.intake import SanitizedSkinImage
-from app.models.auth import Organization, User
+from app.models.auth import (
+    ClinicReviewAdmin,
+    ClinicVisibilityChange,
+    Organization,
+    SpecialtyAssignment,
+    User,
+)
 from app.models.cases import AuditEvent, Case, CaseImage, Patient, Prediction, Review
+from app.schemas.billing import DemoAccessPlan
 from app.services import cases as case_service
 from app.services import images as image_service
 from app.services import inference as inference_service
@@ -53,9 +60,9 @@ def test_photo_upload_saves_visit_and_queues_only_valid_clinic_images(
         session.flush()
         other_patient_id = str(other_patient.id)
 
-    uploads: list[SanitizedSkinImage] = []
+    uploads: list[SanitizedImage] = []
 
-    async def capture(image: SanitizedSkinImage, *, settings: Settings) -> None:
+    async def capture(image: SanitizedImage, *, settings: Settings) -> None:
         assert settings.app_env == "test"
         uploads.append(image)
 
@@ -66,7 +73,12 @@ def test_photo_upload_saves_visit_and_queues_only_valid_clinic_images(
     submission = {
         "patient_id": patient["id"],
         "submission_id": "ed9c8f78-94ae-4a84-beea-27cc6bde2924",
-        "visit": {"visit_date": "2026-01-08", "examining_doctor": " Dr. Example "},
+        "visit": {
+            "visit_date": "2026-01-08",
+            "examining_doctor": " Dr. Example ",
+            "summary": " Fictional visit summary. ",
+            "prescription": " Demo prescription.\nSecond line. ",
+        },
     }
 
     def upload(body: dict[str, object], content: bytes = photo):
@@ -79,35 +91,214 @@ def test_photo_upload_saves_visit_and_queues_only_valid_clinic_images(
 
     assert upload({**submission, "patient_id": other_patient_id}).status_code == 404
     assert upload({**submission, "visit": {"visit_date": "2026-02-30"}}).status_code == 422
+    for field, limit in (("summary", 1000), ("prescription", 1500)):
+        invalid_text = "Fictional note " + "x" * limit
+        invalid = upload({**submission, "visit": {field: invalid_text}})
+        assert invalid.status_code == 422
+        assert "Fictional note" not in invalid.text
     assert upload(submission, b"invalid PNG").status_code == 415
     assert not uploads
 
     created = upload(submission)
     assert created.status_code == 201
     assert upload(submission).json() == created.json()
-    assert upload({**submission, "visit": {"examining_doctor": "Dr. Different"}}).status_code == 409
+    changed_visit = {**submission["visit"], "prescription": "Different fictional entry."}
+    assert upload({**submission, "visit": changed_visit}).status_code == 409
     assert len(uploads) == 1
     detail = client.get(f"/api/v1/cases/{created.json()['id']}", headers=headers).json()
     assert detail["metadata"]["visit"] == {
         "visit_date": "2026-01-08",
         "examining_doctor": "Dr. Example",
+        "summary": "Fictional visit summary.",
+        "prescription": "Demo prescription.\nSecond line.",
     }
     assert detail["predictions"][0]["status"] == "queued"
     assert detail["images"][0]["sha256"] == uploads[0].sha256
 
-    monkeypatch.setattr(case_service, "demo_photo_max_bytes", lambda: 64)
+    monkeypatch.setattr(case_service, "demo_photo_max_bytes", lambda _specialty, _settings: 64)
     assert upload(submission, b"a" * (17 * 1024)).status_code == 413
     assert len(uploads) == 1
 
 
+def test_assigned_doctor_updates_saved_visit_notes_staff_can_read(tmp_path: Path) -> None:
+    client, settings, factory = _make_client(tmp_path / "visit-notes.db", access_plan="free")
+    staff = {
+        "Authorization": f"Bearer {_login(client, settings.demo_staff_email, _STAFF_PASSWORD)}"
+    }
+    doctor_token = _login(client, settings.demo_clinician_email, _CLINICIAN_PASSWORD)
+    doctor = {"Authorization": f"Bearer {doctor_token}"}
+    patients = "/api/v1/demo/patients"
+    patient = client.post(
+        patients,
+        headers=doctor,
+        json={"submission_id": str(uuid4()), "display_name": "Fictional Notes Patient"},
+    ).json()
+    submission = {
+        "submission_id": str(uuid4()),
+        "patient_id": patient["id"],
+        "visit": {"visit_date": "2026-02-10", "examining_doctor": "Dr. Example"},
+    }
+    intake = "/api/v1/demo/specialties/skin/cases"
+    saved = client.post(intake, headers=doctor, json=submission)
+    assert saved.status_code == 201
+    case_id = saved.json()["id"]
+    case = f"/api/v1/cases/{case_id}"
+    path = f"{case}/visit-notes"
+    notes = {"summary": "Fictional initial summary.", "prescription": "Fictional prescription."}
+    change = {"previous": {}, "notes": notes}
+    assert client.put(path, json=change).status_code == 401
+    assert client.put(path, headers=staff, json=change).status_code == 403
+    assert (
+        client.post(f"{case}/review", headers=staff, json={"decision": "accept"}).status_code == 403
+    )
+
+    detail = client.get(case, headers=staff)
+    assert detail.status_code == 200
+    assert detail.json()["can_review"] is False
+    assert detail.json()["can_edit_visit_notes"] is False
+    assert client.get(case, headers=doctor).json()["can_edit_visit_notes"] is True
+    assert (
+        client.put(
+            path, headers=doctor, json={**change, "notes": {"summary": "x" * 1001}}
+        ).status_code
+        == 422
+    )
+
+    updated = client.put(path, headers=doctor, json=change)
+    assert updated.status_code == 200
+    assert updated.json() == notes
+    assert client.put(path, headers=doctor, json=change).json() == notes
+    detail = client.get(case, headers=staff).json()
+    assert detail["metadata"]["visit"] == {**submission["visit"], **notes}
+    assert detail["status"] == "draft"
+    assert detail["review"] is None
+    assert client.post(intake, headers=doctor, json=submission).json() == saved.json()
+    changed_intake = {**submission, "visit": {**submission["visit"], **notes}}
+    assert client.post(intake, headers=doctor, json=changed_intake).status_code == 409
+
+    review = client.post(f"{case}/review", headers=doctor, json={"decision": "accept"})
+    assert review.status_code == 201
+    recorded_review = client.get(case, headers=staff).json()["review"]
+    assert recorded_review["id"] == review.json()["id"]
+    revised_notes = {"summary": "Fictional revised summary.", "prescription": None}
+    stale = client.put(path, headers=doctor, json={"previous": {}, "notes": revised_notes})
+    assert stale.status_code == 409
+    assert stale.json()["type"] == "urn:dermaguard:visit-notes-conflict"
+    assert (
+        client.put(path, headers=doctor, json={"previous": notes, "notes": revised_notes}).json()
+        == revised_notes
+    )
+    final = client.get(case, headers=staff).json()
+    assert final["review"] == recorded_review
+    assert final["status"] == "reviewed"
+    assert final["metadata"]["visit"] == {
+        **submission["visit"],
+        "summary": revised_notes["summary"],
+    }
+    history = client.get(f"{patients}/{patient['id']}/timeline", headers=staff).json()
+    assert history["visits"][0]["visit"] == {**submission["visit"], **revised_notes}
+
+    with factory() as session:
+        edits = session.scalars(
+            select(AuditEvent).where(
+                AuditEvent.action == "case.visit_notes.update",
+                AuditEvent.entity_id == UUID(case_id),
+            )
+        ).all()
+        assert len(edits) == 2
+        assert {str(event.actor_id) for event in edits} == {str(final["created_by"])}
+
+
+@pytest.mark.parametrize(
+    "access_plan, expected_status", [("paid_demo", "processing"), ("free", "draft")]
+)
+def test_mri_intake_uses_specialty_and_entitlement(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    access_plan: DemoAccessPlan,
+    expected_status: str,
+) -> None:
+    client, settings, factory = _make_client(
+        tmp_path / "mri.db", access_plan=access_plan, mri_enabled=True
+    )
+    token = _login(client, settings.demo_staff_email, _STAFF_PASSWORD)
+    headers = {"Authorization": f"Bearer {token}"}
+    options_url = "/api/v1/demo/cases/options?specialty=brain_mri"
+    options = client.get(options_url, headers=headers).json()
+    assert options["image_mime_types"] == ["image/jpeg", "image/png"]
+    assert options["model_predictions_enabled"] == (access_plan == "paid_demo")
+    assert not options["image_required"]
+    assert options["sample_ids"] == []
+    patient = client.post(
+        "/api/v1/demo/specialties/brain_mri/patients",
+        headers=headers,
+        json={"submission_id": str(uuid4()), "display_name": "Fictional MRI Example"},
+    ).json()
+
+    with factory.begin() as session:
+        other_org = Organization(name="Other MRI clinic", slug="other-mri")
+        session.add(other_org)
+        session.flush()
+        other_patient = Patient(
+            org_id=other_org.id, display_label="SYN-OTHER-MRI", module_code="brain_mri"
+        )
+        session.add(other_patient)
+        session.flush()
+        other_patient_id = str(other_patient.id)
+
+    async def capture(image: SanitizedImage, *, settings: Settings) -> None:
+        assert image.mime == "image/png"
+
+    monkeypatch.setattr(image_service, "put_prepared_image", capture)
+    png = (
+        Path(__file__).resolve().parents[2] / "docs/demo/images/synthetic-lesion-example-02.png"
+    ).read_bytes()
+    body = {"submission_id": str(uuid4()), "patient_id": patient["id"], "metadata": {"age": 30}}
+    path = "/api/v1/demo/cases/photo?specialty=brain_mri"
+
+    def upload(submission: dict[str, object], contents: bytes, url: str = path):
+        return client.post(
+            url,
+            headers=headers,
+            data={"submission": json.dumps(submission)},
+            files={"photo": ("slice.png", contents, "image/png")},
+        )
+
+    assert client.post(path).status_code == 401
+    assert upload({**body, "patient_id": other_patient_id}, png).status_code == 404
+    assert upload(body, b"invalid slice").status_code == 415
+    assert upload(body, png, "/api/v1/demo/cases/photo?specialty=dental").status_code == 404
+    case = upload(body, png)
+    assert case.status_code == 201
+    assert case.json()["module_code"] == "brain_mri"
+    assert case.json()["status"] == expected_status
+    detail = client.get(f"/api/v1/cases/{case.json()['id']}", headers=headers).json()
+    assert len(detail["images"]) == 1
+    assert len(detail["predictions"]) == (1 if access_plan == "paid_demo" else 0)
+    record = client.post(
+        "/api/v1/demo/specialties/brain_mri/cases",
+        headers=headers,
+        json={**body, "submission_id": str(uuid4())},
+    )
+    assert record.status_code == 201
+    assert record.json()["status"] == "draft"
+
+
 def _make_client(
     database_path: Path,
+    *,
+    access_plan: DemoAccessPlan = "paid_demo",
+    free_photo_limit: int = 3,
+    mri_enabled: bool = False,
 ) -> tuple[TestClient, Settings, sessionmaker[Session]]:
     settings = Settings(
         app_env="test",
         database_url=f"sqlite+aiosqlite:///{database_path.as_posix()}",
         demo_clinician_password=_CLINICIAN_PASSWORD,
         demo_staff_password=_STAFF_PASSWORD,
+        demo_access_plan=access_plan,
+        demo_free_photo_limit=free_photo_limit,
+        demo_mri_enabled=mri_enabled,
     )
     sync_engine = create_engine(f"sqlite:///{database_path.as_posix()}")
     Base.metadata.create_all(sync_engine)
@@ -134,6 +325,17 @@ def _make_client(
                 ),
             ]
         )
+        session.flush()
+        clinician = session.query(User).filter_by(email=settings.demo_clinician_email).one()
+        staff = session.query(User).filter_by(email=settings.demo_staff_email).one()
+        session.add(
+            SpecialtyAssignment(
+                org_id=organization.id,
+                doctor_id=clinician.id,
+                specialty="skin",
+                assigned_by=staff.id,
+            )
+        )
 
     engine = create_async_engine(settings.database_url, poolclass=NullPool)
     factory = async_sessionmaker(engine, expire_on_commit=False, autoflush=False)
@@ -153,18 +355,101 @@ def _login(client: TestClient, email: str, password: str) -> str:
     return str(response.json()["access_token"])
 
 
+def test_free_clinic_saves_photos_without_predictions_until_the_configured_limit(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client, settings, factory = _make_client(
+        tmp_path / "free-access.db", access_plan="free", free_photo_limit=3
+    )
+    headers = {
+        "Authorization": f"Bearer {_login(client, settings.demo_staff_email, _STAFF_PASSWORD)}"
+    }
+    assert client.get("/api/v1/billing/status").status_code == 401
+    catalog = client.get("/api/v1/billing/plans").json()
+    assert catalog["free_photo_limit"] == 3
+    assert catalog["plans"][0]["model_predictions"] is False
+    assert catalog["plans"][1]["model_predictions"] is True
+
+    patient = client.post(
+        "/api/v1/patients", headers=headers, json={"display_label": "SYN-FREE"}
+    ).json()
+    path = "/api/v1/demo/cases"
+    body = {"patient_id": patient["id"], "sample_id": "01"}
+    uploads: list[SanitizedImage] = []
+
+    async def save_image(image: SanitizedImage, *, settings: Settings) -> None:
+        uploads.append(image)
+
+    async def fail_upload(image: SanitizedImage, *, settings: Settings) -> None:
+        raise StorageUnavailableError("synthetic test failure")
+
+    retry = {**body, "submission_id": str(uuid4())}
+    monkeypatch.setattr(image_service, "put_prepared_image", fail_upload)
+    assert client.post(path, headers=headers, json=retry).status_code == 503
+    assert client.get("/api/v1/billing/status", headers=headers).json()["photos_used"] == 0
+    monkeypatch.setattr(image_service, "put_prepared_image", save_image)
+    saved = client.post(path, headers=headers, json=retry)
+    assert saved.status_code == 201
+    assert saved.json()["status"] == "draft"
+    detail = client.get(f"/api/v1/cases/{saved.json()['id']}", headers=headers).json()
+    assert detail["model_predictions_enabled"] is False
+    assert len(detail["images"]) == 1
+    assert detail["predictions"] == []
+
+    assert (
+        client.post(path, headers=headers, json={**body, "submission_id": str(uuid4())}).status_code
+        == 201
+    )
+    photo = (
+        Path(__file__).resolve().parents[2] / "docs/demo/images/synthetic-lesion-example-02.png"
+    ).read_bytes()
+    upload_data = {
+        "submission": json.dumps({"patient_id": patient["id"], "submission_id": str(uuid4())})
+    }
+    files = {"photo": ("sample.png", photo, "image/png")}
+    assert (
+        client.post(f"{path}/photo", headers=headers, data=upload_data, files=files).status_code
+        == 201
+    )
+    assert len(uploads) == 3
+    assert client.post(path, headers=headers, json=retry).json() == saved.json()
+    limit = client.post(path, headers=headers, json={**body, "submission_id": str(uuid4())})
+    assert limit.status_code == 409
+    assert limit.json()["type"] == "urn:dermaguard:photo-limit"
+    assert len(uploads) == 3
+    options = client.get(f"{path}/options", headers=headers).json()
+    assert options["photo_slots_remaining"] == 0
+    assert options["model_predictions_enabled"] is False
+    note_only = client.post(
+        "/api/v1/demo/specialties/skin/cases",
+        headers=headers,
+        json={"patient_id": patient["id"], "submission_id": str(uuid4())},
+    )
+    assert note_only.status_code == 201
+    assert client.get("/api/v1/billing/status", headers=headers).json() == {
+        "access_plan": "free",
+        "model_predictions": False,
+        "photo_limit": 3,
+        "photos_used": 3,
+    }
+    with factory() as session:
+        assert session.query(CaseImage).count() == 3
+        assert session.query(Prediction).count() == 0
+
+
 def test_worker_results_are_tenant_scoped_and_review_is_separate(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     client, settings, factory = _make_client(tmp_path / "results.db")
     calls: list[str] = []
 
-    async def capture_upload(image: SanitizedSkinImage, *, settings: Settings) -> None:
+    async def capture_upload(image: SanitizedImage, *, settings: Settings) -> None:
         pass
 
     async def predict(
         module_code: str, *, image: CaseImage, metadata: dict[str, object], settings: Settings
     ) -> PredictionResult:
+        assert metadata == {"age": 37}
         calls.append(module_code)
         return PredictionResult(
             probabilities={
@@ -205,6 +490,8 @@ def test_worker_results_are_tenant_scoped_and_review_is_separate(
             "submission_id": "8259207e-2553-4dbf-b5b0-2fa08bf988e6",
             "patient_id": patient["id"],
             "sample_id": "01",
+            "metadata": {"age": 37},
+            "visit": {"summary": "Fictional visit summary.", "prescription": "Demo entry."},
         },
     ).json()
     route = f"/api/v1/cases/{record['id']}"
@@ -324,9 +611,9 @@ def test_demo_intake_queues_a_private_sample_once(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     client, settings, factory = _make_client(tmp_path / "intake.db")
-    uploads: list[SanitizedSkinImage] = []
+    uploads: list[SanitizedImage] = []
 
-    async def capture_upload(image: SanitizedSkinImage, *, settings: Settings) -> None:
+    async def capture_upload(image: SanitizedImage, *, settings: Settings) -> None:
         assert settings.app_env == "test"
         uploads.append(image)
 
@@ -418,7 +705,7 @@ def test_demo_intake_rolls_back_when_storage_is_unavailable(
 ) -> None:
     client, settings, factory = _make_client(tmp_path / "intake-unavailable.db")
 
-    async def unavailable(image: SanitizedSkinImage, *, settings: Settings) -> None:
+    async def unavailable(image: SanitizedImage, *, settings: Settings) -> None:
         raise StorageUnavailableError("Private image storage is unavailable.")
 
     monkeypatch.setattr(image_service, "put_prepared_image", unavailable, raising=False)
@@ -724,7 +1011,169 @@ def test_demo_history_returns_only_own_case_status_and_synthetic_reference(tmp_p
         assert sum(event.action == "case.list" for event in events) == 2
 
 
-def test_demo_specialties_scope_named_patients_and_records(tmp_path: Path) -> None:
+def test_only_same_clinic_admin_assigns_doctors_and_only_assigned_doctors_review(
+    tmp_path: Path,
+) -> None:
+    client, settings, factory = _make_client(tmp_path / "review-access.db")
+    with factory.begin() as session:
+        clinic = session.query(Organization).filter_by(slug=settings.demo_org_slug).one()
+        other_clinic = Organization(name="Other synthetic clinic", slug="foreign-review-clinic")
+        session.add(other_clinic)
+        session.flush()
+        admin = User(
+            org_id=clinic.id,
+            email=settings.demo_clinic_admin_email,
+            role="staff",
+            password_hash=hash_password(_STAFF_PASSWORD),
+            is_active=True,
+        )
+        doctor = User(
+            org_id=clinic.id,
+            email=settings.demo_second_clinician_email,
+            role="clinician",
+            password_hash=hash_password(_CLINICIAN_PASSWORD),
+            is_active=True,
+        )
+        foreign = User(
+            org_id=other_clinic.id,
+            email="foreign-doctor@demo.dermaguard.local",
+            role="clinician",
+            password_hash=hash_password(_CLINICIAN_PASSWORD),
+            is_active=True,
+        )
+        session.add_all([admin, doctor, foreign])
+        session.flush()
+        session.add(ClinicReviewAdmin(org_id=clinic.id, user_id=admin.id))
+        doctor_id, foreign_id, admin_id = doctor.id, foreign.id, admin.id
+
+    def bearer(email: str, password: str) -> dict[str, str]:
+        return {"Authorization": f"Bearer {_login(client, email, password)}"}
+
+    admin_headers = bearer(settings.demo_clinic_admin_email, _STAFF_PASSWORD)
+    doctor_headers = bearer(settings.demo_second_clinician_email, _CLINICIAN_PASSWORD)
+    other_doctor = bearer(settings.demo_clinician_email, _CLINICIAN_PASSWORD)
+    foreign_app = create_app(settings.model_copy(update={"demo_org_slug": other_clinic.slug}))
+    foreign_app.dependency_overrides[get_session] = client.app.dependency_overrides[get_session]
+    foreign_token = _login(TestClient(foreign_app), foreign.email, _CLINICIAN_PASSWORD)
+    foreign_headers = {"Authorization": f"Bearer {foreign_token}"}
+    uri = "/api/v1/clinic/review-admin"
+    assignment = f"{uri}/doctors/{doctor_id}/specialties/dental"
+    assert client.get(f"{uri}/access").status_code == 401
+    assert client.get(f"{uri}/doctors").status_code == 401
+    assert client.put(assignment, json={"assigned": True}).status_code == 401
+    assert client.get(f"{uri}/access", headers=admin_headers).json() == {"allowed": True}
+    assert client.get(f"{uri}/access", headers=doctor_headers).json() == {"allowed": False}
+    roster = client.get(f"{uri}/doctors", headers=admin_headers)
+    assert roster.headers["cache-control"] == "private, no-store"
+    assert {row["email"] for row in roster.json()} == {
+        settings.demo_clinician_email,
+        settings.demo_second_clinician_email,
+    }
+    assert client.get(f"{uri}/doctors", headers=doctor_headers).status_code == 403
+    assert (
+        client.put(assignment, headers=doctor_headers, json={"assigned": True}).status_code == 403
+    )
+    assert (
+        client.put(
+            f"{uri}/doctors/{foreign_id}/specialties/dental",
+            headers=admin_headers,
+            json={"assigned": True},
+        ).status_code
+        == 404
+    )
+    assert (
+        client.put(
+            f"{uri}/doctors/{admin_id}/specialties/dental",
+            headers=admin_headers,
+            json={"assigned": True},
+        ).status_code
+        == 404
+    )
+    assert (
+        client.put(assignment, headers=admin_headers, json={"assigned": "true"}).status_code == 422
+    )
+
+    def new_case(specialty: str) -> str:
+        base = f"/api/v1/demo/specialties/{specialty}"
+        patient = client.post(
+            f"{base}/patients",
+            headers=admin_headers,
+            json={"submission_id": str(uuid4()), "display_name": "Synthetic Review Patient"},
+        )
+        assert patient.status_code == 201
+        result = client.post(
+            f"{base}/cases",
+            headers=admin_headers,
+            json={"submission_id": str(uuid4()), "patient_id": patient.json()["id"]},
+        )
+        assert result.status_code == 201
+        return f"/api/v1/cases/{result.json()['id']}"
+
+    dental = new_case("dental")
+    chest = new_case("chest")
+    accept = {"decision": "accept"}
+    decline = {"decision": "decline", "comments": "Synthetic decision"}
+    notes_path = f"{dental}/visit-notes"
+    notes = {"previous": {}, "notes": {"summary": "Fictional specialty notes."}}
+    assert client.get(dental, headers=foreign_headers).status_code == 404
+    assert client.put(notes_path, headers=foreign_headers, json=notes).status_code == 404
+    assert client.put(notes_path, headers=doctor_headers, json=notes).status_code == 403
+    assert client.get(dental, headers=doctor_headers).json()["can_review"] is False
+    assert client.post(f"{dental}/review", headers=doctor_headers, json=accept).status_code == 403
+    for _ in range(2):
+        assert client.put(assignment, headers=admin_headers, json={"assigned": True}).json() == {
+            "assigned": True
+        }
+    assert client.get(dental, headers=doctor_headers).json()["can_review"] is True
+    assert client.get(dental, headers=doctor_headers).json()["can_edit_visit_notes"] is True
+    assert client.put(notes_path, headers=other_doctor, json=notes).status_code == 403
+    assert client.post(f"{dental}/review", headers=other_doctor, json=accept).status_code == 403
+    assert client.post(f"{dental}/review", headers=admin_headers, json=accept).status_code == 403
+    assert client.post(f"{chest}/review", headers=doctor_headers, json=accept).status_code == 403
+    first_doctor_id = next(
+        row["id"] for row in roster.json() if row["email"] == settings.demo_clinician_email
+    )
+    first_assignment = f"{uri}/doctors/{first_doctor_id}/specialties/dental"
+    assert (
+        client.put(first_assignment, headers=admin_headers, json={"assigned": True}).status_code
+        == 200
+    )
+    assert client.get(dental, headers=other_doctor).json()["can_review"] is True
+    assert client.get(dental, headers=doctor_headers).json()["can_review"] is True
+    accepted = client.post(f"{dental}/review", headers=doctor_headers, json=accept)
+    assert accepted.status_code == 201
+    assert accepted.json()["decision"] == "accept"
+    assert accepted.json()["prediction_id"] is None
+    assert client.post(f"{dental}/review", headers=doctor_headers, json=decline).status_code == 409
+
+    assert client.put(assignment, headers=admin_headers, json={"assigned": False}).json() == {
+        "assigned": False
+    }
+    assert client.put(notes_path, headers=doctor_headers, json=notes).status_code == 403
+    second_dental = new_case("dental")
+    assert (
+        client.post(f"{second_dental}/review", headers=doctor_headers, json=decline).status_code
+        == 403
+    )
+    assert client.put(assignment, headers=admin_headers, json={"assigned": True}).status_code == 200
+    declined = client.post(f"{second_dental}/review", headers=doctor_headers, json=decline)
+    assert declined.status_code == 201
+    assert (
+        client.get(second_dental, headers=doctor_headers).json()["review"]["decision"] == "decline"
+    )
+
+    with factory() as session:
+        history = (
+            session.query(SpecialtyAssignment)
+            .filter_by(doctor_id=doctor_id, specialty="dental")
+            .all()
+        )
+        assert len(history) == 2
+        assert {entry.revoked_by for entry in history} == {None, admin_id}
+        assert all(entry.assigned_by == admin_id for entry in history)
+
+
+def test_demo_specialties_share_patients_and_scope_case_views(tmp_path: Path) -> None:
     client, settings, factory = _make_client(tmp_path / "specialties.db")
     headers = {
         "Authorization": f"Bearer {_login(client, settings.demo_staff_email, _STAFF_PASSWORD)}"
@@ -751,9 +1200,17 @@ def test_demo_specialties_scope_named_patients_and_records(tmp_path: Path) -> No
     submission = {
         "submission_id": str(uuid4()),
         "patient_id": patient["id"],
-        "visit": {"visit_date": "2026-01-08", "examining_doctor": "Dr. Example"},
+        "visit": {
+            "visit_date": "2026-01-08",
+            "examining_doctor": "Dr. Example",
+            "summary": "Fictional dental visit summary.",
+            "prescription": "Fictional dental prescription.",
+        },
     }
-    assert client.post(f"{brain}/cases", headers=headers, json=submission).status_code == 404
+    brain_visit = {**submission, "visit": {"visit_date": "2026-02-14"}}
+    brain_response = client.post(f"{brain}/cases", headers=headers, json=brain_visit)
+    assert brain_response.status_code == 201
+    brain_record = brain_response.json()
     result = client.post(f"{dental}/cases", headers=headers, json=submission)
     assert result.status_code == 201
     record = result.json()
@@ -764,7 +1221,18 @@ def test_demo_specialties_scope_named_patients_and_records(tmp_path: Path) -> No
     assert [(entry["id"], entry["patient_name"]) for entry in history] == [
         (record["id"], "Noor Example")
     ]
-    assert client.get(history_path, params={"specialty": "brain_mri"}, headers=headers).json() == []
+    assert [
+        entry["id"]
+        for entry in client.get(
+            history_path, params={"specialty": "brain_mri"}, headers=headers
+        ).json()
+    ] == [brain_record["id"]]
+    assert {
+        entry["id"]
+        for entry in client.get(
+            options_path, params={"specialty": "brain_mri"}, headers=headers
+        ).json()["patients"]
+    } == {patient["id"], brain_patient["id"]}
     assert client.get(history_path, headers=headers).json() == []
 
     detail_path = f"/api/v1/cases/{record['id']}"
@@ -824,3 +1292,112 @@ def test_demo_specialties_scope_named_patients_and_records(tmp_path: Path) -> No
     assert (
         client.get(options_path, params={"specialty": "dental"}, headers=headers).json() == options
     )
+    directory = "/api/v1/demo/patients"
+    timeline = f"{directory}/{patient['id']}/timeline"
+    assert client.get(directory).status_code == 401
+    assert client.post(directory, json=name).status_code == 401
+    assert client.get(timeline).status_code == 401
+    assert client.get(f"{directory}/invalid/timeline", headers=headers).status_code == 422
+    assert (
+        client.get(f"{directory}/{other_patient_id}/timeline", headers=headers).status_code == 404
+    )
+    assert (
+        client.post(directory, headers=headers, json={**name, "org_id": str(other.id)}).status_code
+        == 422
+    )
+    global_patient = client.post(directory, headers=headers, json=name)
+    assert global_patient.status_code == 201
+    assert client.post(directory, headers=headers, json=name).json() == global_patient.json()
+    directory_response = client.get(directory, headers=headers)
+    assert directory_response.headers["cache-control"] == "private, no-store"
+    assert {entry["id"] for entry in directory_response.json()} == {
+        patient["id"],
+        brain_patient["id"],
+        global_patient.json()["id"],
+    }
+    history_response = client.get(timeline, headers=headers)
+    assert history_response.headers["cache-control"] == "private, no-store"
+    assert history_response.json()["patient"] == patient
+    assert [item["id"] for item in history_response.json()["visits"]] == [
+        brain_record["id"],
+        record["id"],
+    ]
+    assert history_response.json()["visits"][1]["visit"] == submission["visit"]
+    assert history_response.json()["visits"][0]["visit"] == {
+        "visit_date": "2026-02-14",
+        "examining_doctor": None,
+        "summary": None,
+        "prescription": None,
+    }
+    assert (
+        client.get(f"{directory}/{brain_patient['id']}/timeline", headers=headers).json()["visits"]
+        == []
+    )
+
+
+def test_specialty_visibility_is_clinic_scoped_and_admin_only(tmp_path: Path) -> None:
+    client, settings, factory = _make_client(tmp_path / "visibility.db")
+    staff = {
+        "Authorization": f"Bearer {_login(client, settings.demo_staff_email, _STAFF_PASSWORD)}"
+    }
+    clinician_token = _login(client, settings.demo_clinician_email, _CLINICIAN_PASSWORD)
+    clinician = {"Authorization": f"Bearer {clinician_token}"}
+    other_email = "other-admin@demo.dermaguard.local"
+    with factory.begin() as session:
+        organization = session.query(Organization).filter_by(slug=settings.demo_org_slug).one()
+        admin = (
+            session.query(User)
+            .filter_by(org_id=organization.id, email=settings.demo_staff_email)
+            .one()
+        )
+        session.add(ClinicReviewAdmin(org_id=organization.id, user_id=admin.id))
+        other = Organization(name="Other specialty clinic", slug="other-visibility-clinic")
+        session.add(other)
+        session.flush()
+        other_admin = User(
+            org_id=other.id,
+            email=other_email,
+            password_hash=hash_password(_STAFF_PASSWORD),
+            role="staff",
+            is_active=True,
+        )
+        session.add(other_admin)
+        session.flush()
+        session.add(ClinicReviewAdmin(org_id=other.id, user_id=other_admin.id))
+    other_app = create_app(settings.model_copy(update={"demo_org_slug": other.slug}))
+    other_app.dependency_overrides[get_session] = client.app.dependency_overrides[get_session]
+    other_token = _login(TestClient(other_app), other_email, _STAFF_PASSWORD)
+    other_headers = {"Authorization": f"Bearer {other_token}"}
+    path = "/api/v1/demo/specialty-visibility"
+    body = {"hidden_specialties": ["skin", "brain_mri"]}
+    assert client.get(path).status_code == 401
+    assert client.put(path, json=body).status_code == 401
+    assert client.put(path, headers=clinician, json=body).status_code == 403
+    assert client.get(path, headers=clinician).json() == {"hidden_specialties": []}
+    assert (
+        client.put(path, headers=staff, json={"hidden_specialties": ["unknown"]}).status_code == 422
+    )
+    assert (
+        client.put(path, headers=staff, json={"hidden_specialties": ["skin", "skin"]}).status_code
+        == 422
+    )
+    assert (
+        client.put(path, headers=staff, json={**body, "org_id": str(other.id)}).status_code == 422
+    )
+    assert client.put(path, headers=staff, json=body).json() == body
+    assert client.get(path, headers=clinician).json() == body
+    assert client.get(path, headers=other_headers).json() == {"hidden_specialties": []}
+    assert (
+        client.put(path, headers=other_headers, json={"hidden_specialties": ["chest"]}).status_code
+        == 200
+    )
+    assert client.get(path, headers=staff).json() == body
+    assert client.put(path, headers=staff, json={"hidden_specialties": []}).status_code == 200
+    with factory() as session:
+        events = session.scalars(
+            select(ClinicVisibilityChange)
+            .where(ClinicVisibilityChange.org_id == organization.id)
+            .order_by(ClinicVisibilityChange.created_at)
+        ).all()
+        assert [event.hidden_specialties for event in events] == [body["hidden_specialties"], []]
+        assert all(event.actor_id == admin.id for event in events)

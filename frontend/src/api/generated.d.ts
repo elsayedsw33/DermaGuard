@@ -124,6 +124,59 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/demo/patients": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** List Clinic Demo Patients */
+    get: operations["list_clinic_demo_patients_api_v1_demo_patients_get"];
+    put?: never;
+    /** Create Clinic Demo Patient */
+    post: operations["create_clinic_demo_patient_api_v1_demo_patients_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/demo/patients/{patient_id}/timeline": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Clinic Patient Timeline */
+    get: operations["clinic_patient_timeline_api_v1_demo_patients__patient_id__timeline_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/demo/specialty-visibility": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Get Demo Specialty Visibility */
+    get: operations["get_demo_specialty_visibility_api_v1_demo_specialty_visibility_get"];
+    /** Save Demo Specialty Visibility */
+    put: operations["save_demo_specialty_visibility_api_v1_demo_specialty_visibility_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/demo/cases/options": {
     parameters: {
       query?: never;
@@ -223,7 +276,7 @@ export interface paths {
     put?: never;
     /**
      * Upload Demo Case Photo
-     * @description Receive one synthetic photo and queue it in the signed-in clinic.
+     * @description Save one demo image for the selected specialty in the signed-in clinic.
      */
     post: operations["upload_demo_case_photo_api_v1_demo_cases_photo_post"];
     delete?: never;
@@ -296,6 +349,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/cases/{case_id}/visit-notes": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /**
+     * Update Visit Notes
+     * @description Update the visit notes for a case in an assigned specialty.
+     */
+    put: operations["update_visit_notes_api_v1_cases__case_id__visit_notes_put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/api/v1/cases/{case_id}/review": {
     parameters: {
       query?: never;
@@ -336,10 +409,119 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/api/v1/billing/plans": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Plans */
+    get: operations["plans_api_v1_billing_plans_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/billing/status": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Subscription Status */
+    get: operations["subscription_status_api_v1_billing_status_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/clinic/review-admin/access": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Review Admin Access */
+    get: operations["review_admin_access_api_v1_clinic_review_admin_access_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/clinic/review-admin/doctors": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Review Admin Doctors */
+    get: operations["review_admin_doctors_api_v1_clinic_review_admin_doctors_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/api/v1/clinic/review-admin/doctors/{doctor_id}/specialties/{specialty}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    /** Update Specialty Assignment */
+    put: operations["update_specialty_assignment_api_v1_clinic_review_admin_doctors__doctor_id__specialties__specialty__put"];
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** AssignmentChange */
+    AssignmentChange: {
+      /** Assigned */
+      assigned: boolean;
+    };
+    /** AssignmentStatus */
+    AssignmentStatus: {
+      /** Assigned */
+      assigned: boolean;
+    };
+    /** BillingPreview */
+    BillingPreview: {
+      /**
+       * Access Plan
+       * @enum {string}
+       */
+      access_plan: "free" | "paid_demo";
+      /** Model Predictions */
+      model_predictions: boolean;
+      /** Photo Limit */
+      photo_limit: number | null;
+      /** Photos Used */
+      photos_used: number | null;
+    };
     /** CaseCreate */
     CaseCreate: {
       /**
@@ -393,6 +575,12 @@ export interface components {
       /** Predictions */
       predictions: components["schemas"]["PredictionSummary"][];
       review: components["schemas"]["ReviewSummary"] | null;
+      /** Can Review */
+      can_review: boolean;
+      /** Can Edit Visit Notes */
+      can_edit_visit_notes: boolean;
+      /** Model Predictions Enabled */
+      model_predictions_enabled: boolean;
     };
     /** CaseHistoryEntry */
     CaseHistoryEntry: {
@@ -450,6 +638,35 @@ export interface components {
        */
       created_at: string;
     };
+    /** ClinicDoctor */
+    ClinicDoctor: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Email */
+      email: string;
+      /** Specialties */
+      specialties: (
+        | "skin"
+        | "brain_mri"
+        | "chest"
+        | "dental"
+        | "cardiology"
+        | "orthopedics"
+        | "ophthalmology"
+        | "ent"
+        | "gastroenterology"
+        | "womens_health"
+        | "urology"
+        | "pediatrics"
+        | "endocrinology"
+        | "oncology"
+        | "emergency"
+        | "primary_care"
+      )[];
+    };
     /**
      * DemoCaseIntake
      * @description Save one synthetic case and its optional visit details.
@@ -480,6 +697,14 @@ export interface components {
       metadata_schema: components["schemas"]["DemoMetadataSchema"];
       /** Max Photo Bytes */
       max_photo_bytes: number;
+      /** Image Mime Types */
+      image_mime_types: string[];
+      /** Image Required */
+      image_required: boolean;
+      /** Photo Slots Remaining */
+      photo_slots_remaining: number | null;
+      /** Model Predictions Enabled */
+      model_predictions_enabled: boolean;
     };
     /** DemoCaseSubmission */
     DemoCaseSubmission: {
@@ -542,6 +767,10 @@ export interface components {
     };
     /** DemoVisitDetails */
     DemoVisitDetails: {
+      /** Summary */
+      summary?: string | null;
+      /** Prescription */
+      prescription?: string | null;
       /** Visit Date */
       visit_date?: string | null;
       /** Examining Doctor */
@@ -607,6 +836,34 @@ export interface components {
       /** Display Name */
       display_name?: string | null;
     };
+    /** PatientTimeline */
+    PatientTimeline: {
+      patient: components["schemas"]["PatientSummary"];
+      /** Visits */
+      visits: components["schemas"]["PatientVisit"][];
+    };
+    /** PatientVisit */
+    PatientVisit: {
+      /**
+       * Id
+       * Format: uuid
+       */
+      id: string;
+      /** Module Code */
+      module_code: string;
+      /**
+       * Status
+       * @enum {string}
+       */
+      status:
+        "draft" | "processing" | "awaiting_review" | "reviewed" | "archived";
+      /**
+       * Created At
+       * Format: date-time
+       */
+      created_at: string;
+      visit?: components["schemas"]["DemoVisitDetails"] | null;
+    };
     /** PredictionDetails */
     PredictionDetails: {
       /** Stages */
@@ -665,18 +922,47 @@ export interface components {
       /** Completed At */
       completed_at: string | null;
     };
+    /** PricingCatalog */
+    PricingCatalog: {
+      /** Free Photo Limit */
+      free_photo_limit: number;
+      /** Plans */
+      plans: components["schemas"]["PricingPlan"][];
+    };
+    /** PricingPlan */
+    PricingPlan: {
+      /**
+       * Code
+       * @enum {string}
+       */
+      code: "free" | "starter" | "clinic" | "hospital" | "enterprise";
+      /** Monthly Piastres */
+      monthly_piastres?: number | null;
+      /** Yearly Piastres */
+      yearly_piastres?: number | null;
+      /** Users */
+      users?: number | null;
+      /** Analyses Per Month */
+      analyses_per_month?: number | null;
+      /** Storage Gb */
+      storage_gb?: number | null;
+      /** Model Predictions */
+      model_predictions: boolean;
+    };
+    /** ReviewAdminAccess */
+    ReviewAdminAccess: {
+      /** Allowed */
+      allowed: boolean;
+    };
     /** ReviewCreate */
     ReviewCreate: {
-      /**
-       * Prediction Id
-       * Format: uuid
-       */
-      prediction_id: string;
+      /** Prediction Id */
+      prediction_id?: string | null;
       /**
        * Decision
        * @enum {string}
        */
-      decision: "confirm" | "override" | "inconclusive";
+      decision: "confirm" | "override" | "inconclusive" | "accept" | "decline";
       /** Final Diagnosis */
       final_diagnosis?: string | null;
       /** Comments */
@@ -702,7 +988,7 @@ export interface components {
        * Decision
        * @enum {string}
        */
-      decision: "confirm" | "override" | "inconclusive";
+      decision: "confirm" | "override" | "inconclusive" | "accept" | "decline";
       /** Final Diagnosis */
       final_diagnosis: string | null;
       /** Comments */
@@ -714,6 +1000,28 @@ export interface components {
        * Format: date-time
        */
       reviewed_at: string;
+    };
+    /** SpecialtyVisibility */
+    SpecialtyVisibility: {
+      /** Hidden Specialties */
+      hidden_specialties: (
+        | "skin"
+        | "brain_mri"
+        | "chest"
+        | "dental"
+        | "cardiology"
+        | "orthopedics"
+        | "ophthalmology"
+        | "ent"
+        | "gastroenterology"
+        | "womens_health"
+        | "urology"
+        | "pediatrics"
+        | "endocrinology"
+        | "oncology"
+        | "emergency"
+        | "primary_care"
+      )[];
     };
     /**
      * SystemStatus
@@ -782,6 +1090,18 @@ export interface components {
       input?: unknown;
       /** Context */
       ctx?: Record<string, never>;
+    };
+    /** VisitNotes */
+    VisitNotes: {
+      /** Summary */
+      summary?: string | null;
+      /** Prescription */
+      prescription?: string | null;
+    };
+    /** VisitNotesUpdate */
+    VisitNotesUpdate: {
+      previous: components["schemas"]["VisitNotes"];
+      notes: components["schemas"]["VisitNotes"];
     };
   };
   responses: never;
@@ -919,6 +1239,143 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["UserSummary"];
+        };
+      };
+    };
+  };
+  list_clinic_demo_patients_api_v1_demo_patients_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PatientSummary"][];
+        };
+      };
+    };
+  };
+  create_clinic_demo_patient_api_v1_demo_patients_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["DemoPatientCreate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PatientSummary"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  clinic_patient_timeline_api_v1_demo_patients__patient_id__timeline_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        patient_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PatientTimeline"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  get_demo_specialty_visibility_api_v1_demo_specialty_visibility_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SpecialtyVisibility"];
+        };
+      };
+    };
+  };
+  save_demo_specialty_visibility_api_v1_demo_specialty_visibility_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["SpecialtyVisibility"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["SpecialtyVisibility"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };
@@ -1154,7 +1611,25 @@ export interface operations {
   };
   upload_demo_case_photo_api_v1_demo_cases_photo_post: {
     parameters: {
-      query?: never;
+      query?: {
+        specialty?:
+          | "skin"
+          | "brain_mri"
+          | "chest"
+          | "dental"
+          | "cardiology"
+          | "orthopedics"
+          | "ophthalmology"
+          | "ent"
+          | "gastroenterology"
+          | "womens_health"
+          | "urology"
+          | "pediatrics"
+          | "endocrinology"
+          | "oncology"
+          | "emergency"
+          | "primary_care";
+      };
       header?: never;
       path?: never;
       cookie?: never;
@@ -1177,6 +1652,15 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["CaseSummary"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
     };
@@ -1330,6 +1814,41 @@ export interface operations {
       };
     };
   };
+  update_visit_notes_api_v1_cases__case_id__visit_notes_put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        case_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["VisitNotesUpdate"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["VisitNotes"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
   submit_review_api_v1_cases__case_id__review_post: {
     parameters: {
       query?: never;
@@ -1384,6 +1903,138 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["CaseImageUrl"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  plans_api_v1_billing_plans_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PricingCatalog"];
+        };
+      };
+    };
+  };
+  subscription_status_api_v1_billing_status_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["BillingPreview"];
+        };
+      };
+    };
+  };
+  review_admin_access_api_v1_clinic_review_admin_access_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ReviewAdminAccess"];
+        };
+      };
+    };
+  };
+  review_admin_doctors_api_v1_clinic_review_admin_doctors_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ClinicDoctor"][];
+        };
+      };
+    };
+  };
+  update_specialty_assignment_api_v1_clinic_review_admin_doctors__doctor_id__specialties__specialty__put: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        doctor_id: string;
+        specialty:
+          | "skin"
+          | "brain_mri"
+          | "chest"
+          | "dental"
+          | "cardiology"
+          | "orthopedics"
+          | "ophthalmology"
+          | "ent"
+          | "gastroenterology"
+          | "womens_health"
+          | "urology"
+          | "pediatrics"
+          | "endocrinology"
+          | "oncology"
+          | "emergency"
+          | "primary_care";
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["AssignmentChange"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AssignmentStatus"];
         };
       };
       /** @description Validation Error */

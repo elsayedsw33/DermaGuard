@@ -175,7 +175,8 @@ class Review(Base):
         ),
         UniqueConstraint("org_id", "case_id", name="review_org_case"),
         CheckConstraint(
-            "decision IN ('confirm', 'override', 'inconclusive')", name="review_decision"
+            "decision IN ('confirm', 'override', 'inconclusive', 'accept', 'decline')",
+            name="review_decision",
         ),
         Index("ix_reviews_org_case", "org_id", "case_id"),
     )
@@ -208,7 +209,7 @@ class AuditEvent(Base):
         Index("ix_audit_events_org_entity", "org_id", "entity_type", "entity_id"),
         CheckConstraint(
             "action IN ('patient.create', 'patient.read', 'case.create', "
-            "'case.read', 'case.list', 'review.submit')",
+            "'case.read', 'case.list', 'review.submit', 'case.visit_notes.update')",
             name="audit_event_action",
         ),
     )

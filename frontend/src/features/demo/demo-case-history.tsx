@@ -137,6 +137,7 @@ export function DemoCaseHistory({
                     canPredict ||
                     value === "all" ||
                     value === "draft" ||
+                    value === "reviewed" ||
                     value === "archived",
                 )
                 .map((value) => (

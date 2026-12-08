@@ -3,9 +3,10 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import Row, and_, func, select
+from sqlalchemy import Row, and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.models.auth import Organization
 from app.models.cases import AuditEvent, Case, CaseImage, Patient, Prediction, Review
 
 
@@ -68,20 +69,40 @@ async def get_patient(session: AsyncSession, *, org_id: UUID, patient_id: UUID) 
 
 
 async def list_demo_patients(
-    session: AsyncSession, *, org_id: UUID, module_code: str, legacy_module: str
+    session: AsyncSession,
+    *,
+    org_id: UUID,
+    module_code: str | None = None,
+    legacy_module: str | None = None,
 ) -> list[Patient]:
-    result = await session.scalars(
+    statement = (
         select(Patient)
         .where(
             Patient.org_id == org_id,
             Patient.archived_at.is_(None),
             Patient.display_label.startswith("SYN-"),
-            func.coalesce(Patient.module_code, legacy_module) == module_code,
         )
         .order_by(
             func.lower(func.coalesce(Patient.display_name, Patient.display_label)), Patient.id
         )
     )
+    if module_code is not None:
+        has_visit = (
+            select(Case.id)
+            .where(
+                Case.org_id == org_id,
+                Case.patient_id == Patient.id,
+                Case.module_code == module_code,
+            )
+            .exists()
+        )
+        in_specialty = Patient.module_code == module_code
+        if module_code == legacy_module:
+            in_specialty = or_(
+                in_specialty, and_(Patient.module_code.is_(None), Patient.display_name.is_(None))
+            )
+        statement = statement.where(or_(in_specialty, has_visit))
+    result = await session.scalars(statement)
     return list(result.all())
 
 
@@ -113,7 +134,22 @@ async def create_case(
     return case
 
 
-async def queue_case_image(
+async def count_clinic_photos(session: AsyncSession, *, org_id: UUID) -> int:
+    count = await session.scalar(
+        select(func.count(CaseImage.id)).where(
+            CaseImage.org_id == org_id, CaseImage.kind == "photo"
+        )
+    )
+    return int(count or 0)
+
+
+async def lock_clinic_photo_quota(session: AsyncSession, *, org_id: UUID) -> None:
+    await session.execute(
+        select(Organization.id).where(Organization.id == org_id).with_for_update()
+    )
+
+
+async def save_case_image(
     session: AsyncSession,
     *,
     org_id: UUID,
@@ -124,6 +160,7 @@ async def queue_case_image(
     height: int,
     size_bytes: int,
     mime: str,
+    queue_prediction: bool,
 ) -> None:
     image = CaseImage(
         org_id=org_id,
@@ -136,9 +173,9 @@ async def queue_case_image(
         mime=mime,
     )
     session.add(image)
-    await session.flush()
-    session.add(Prediction(org_id=org_id, case_id=case_id, image_id=image.id, status="queued"))
-    await session.flush()
+    if queue_prediction:
+        await session.flush()
+        session.add(Prediction(org_id=org_id, case_id=case_id, image_id=image.id, status="queued"))
 
 
 async def get_case(
@@ -163,7 +200,7 @@ async def list_cases(
 
 
 async def list_demo_case_history(
-    session: AsyncSession, *, org_id: UUID, module_code: str, legacy_module: str
+    session: AsyncSession, *, org_id: UUID, module_code: str
 ) -> list[Row[tuple[UUID, UUID, str, str | None, str, datetime]]]:
     result = await session.execute(
         select(
@@ -178,7 +215,6 @@ async def list_demo_case_history(
         .where(
             Case.org_id == org_id,
             Case.module_code == module_code,
-            func.coalesce(Patient.module_code, legacy_module) == module_code,
             Patient.display_label.startswith("SYN-"),
         )
         .order_by(Case.created_at.desc(), Case.id.desc())
@@ -209,14 +245,19 @@ async def get_case_image(
 
 
 async def lock_queued_prediction(
-    session: AsyncSession, *, org_id: UUID
+    session: AsyncSession, *, org_id: UUID, module_codes: tuple[str, ...]
 ) -> tuple[Case, Prediction] | None:
     """Only one worker holds a pending case and its prediction until commit."""
 
     result = await session.execute(
         select(Case, Prediction)
         .join(Prediction, and_(Prediction.org_id == Case.org_id, Prediction.case_id == Case.id))
-        .where(Case.org_id == org_id, Case.status == "processing", Prediction.status == "queued")
+        .where(
+            Case.org_id == org_id,
+            Case.module_code.in_(module_codes),
+            Case.status == "processing",
+            Prediction.status == "queued",
+        )
         .order_by(Prediction.created_at, Prediction.id)
         .limit(1)
         .with_for_update(of=(Case, Prediction), skip_locked=True)

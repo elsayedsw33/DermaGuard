@@ -36,8 +36,9 @@ _SAFE_DETAILS: dict[int, tuple[str, str]] = {
 class ApiProblemError(Exception):
     """A domain error mapped to a safe RFC 7807 response."""
 
-    def __init__(self, status_code: int) -> None:
+    def __init__(self, status_code: int, *, problem_type: str = "about:blank") -> None:
         self.status_code = status_code
+        self.problem_type = problem_type
         super().__init__(status_code)
 
 
@@ -48,6 +49,7 @@ def problem_response(
     title: str | None = None,
     detail: str | None = None,
     headers: Mapping[str, str] | None = None,
+    problem_type: str = "about:blank",
 ) -> JSONResponse:
     """Build a problem response without echoing arbitrary exception or input values."""
 
@@ -57,6 +59,7 @@ def problem_response(
     )
     request_id = getattr(request.state, "request_id", None)
     problem = ProblemDetails(
+        type=problem_type,
         title=title or default_title,
         status=status_code,
         detail=detail or default_detail,

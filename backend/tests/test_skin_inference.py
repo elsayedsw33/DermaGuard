@@ -1,24 +1,26 @@
-"""Synthetic checks for two-stage skin inference and safe model failures."""
+"""Synthetic checks for skin inference routing and safe model failures."""
 
+import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
 from app.ml.base import ModelVersion
 from app.ml.decision import InvalidProbabilitiesError, apply_decision_rules
+from app.ml.modules.skin import predictor as skin
 from app.ml.modules.skin.predictor import (
     InferenceUnavailableError,
     SkinPredictor,
     _load_model,
 )
+from app.ml.registry import read_module_manifest
 
 _TYPE_CLASSES = ("akiec", "bcc", "bkl", "df", "mel", "nv", "scc", "vasc")
 
 
 class _FakeImageOps:
     def resize(self, value: np.ndarray, size: tuple[int, int]) -> np.ndarray:
-        assert size == (300, 300)
-        return value
+        return np.broadcast_to(value[0, 0], (*size, 3))
 
 
 class _FakeTensorFlow:
@@ -35,14 +37,15 @@ class _FakeTensorFlow:
 
 
 class _FakeModel:
-    def __init__(self, values: list[float]) -> None:
+    def __init__(self, values: list[float], size: int = 300) -> None:
         self.values = values
+        self.size = size
         self.calls = 0
 
     def __call__(self, inputs: object, *, training: bool = False) -> np.ndarray:
         assert training is False
         assert isinstance(inputs, np.ndarray)
-        assert inputs.shape == (1, 300, 300, 3)
+        assert inputs.shape == (1, self.size, self.size, 3)
         self.calls += 1
         return np.asarray([self.values], dtype=np.float32)
 
@@ -51,6 +54,7 @@ def _predictor(binary: list[float], lesion: list[float]) -> tuple[SkinPredictor,
     predictor = object.__new__(SkinPredictor)
     binary_model = _FakeModel(binary)
     predictor._malignancy_model = binary_model
+    predictor._disease = None
     predictor._lesion_model = _FakeModel(lesion)
     predictor._malignancy_classes = ("benign", "malignant")
     predictor._lesion_classes = _TYPE_CLASSES
@@ -91,6 +95,50 @@ def test_malignant_prediction_runs_type_model_and_sets_flags() -> None:
     assert result.high_risk_alert is True
     assert {"malignancy", "lesion_type"} == set(result.model_versions)
     assert len(result.top3) == 3
+
+
+@pytest.mark.parametrize(
+    ("disease", "binary", "stages", "needs_specialist"),
+    [
+        ([0, 0, 0.95, 0, 0, 0.05], [0.1, 0.9], ["disease"], False),
+        ([0.32, 0.10, 0.30, 0, 0, 0.28], [0.1, 0.9], ["disease"], True),
+        ([0, 0, 0.02, 0, 0.02, 0.96], [0.9, 0.1], ["disease", "malignancy"], True),
+        ([0, 0, 0, 0, 0.03, 0.97], [0.1, 0.9], ["disease", "malignancy", "lesion_type"], False),
+    ],
+)
+def test_disease_profile_routes_only_malignant_suggestions(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    disease: list[float],
+    binary: list[float],
+    stages: list[str],
+    needs_specialist: bool,
+) -> None:
+    models = {
+        "disease": _FakeModel(disease, size=512),
+        "malignancy": _FakeModel(binary),
+        "lesion_type": _FakeModel([0.04, 0.05, 0.04, 0.04, 0.75, 0.02, 0.04, 0.02]),
+    }
+    manifest = read_module_manifest("skin", profile="disease_first")
+    assert list(manifest["models"]) == list(models)
+    assert list(read_module_manifest("skin")["models"]) == ["malignancy", "lesion_type"]
+    names = {stage: spec["file"] for stage, spec in manifest["models"].items()}
+
+    def load_model(*, models_dir: Path, model_spec: dict[str, object]):
+        stage = next(stage for stage, name in names.items() if name == model_spec["file"])
+        return models[stage], ModelVersion(stage, "a" * 64)
+
+    monkeypatch.setattr(skin, "_load_model", load_model)
+    monkeypatch.setitem(sys.modules, "tensorflow", _FakeTensorFlow())
+    predictor = SkinPredictor(manifest=manifest, models_dir=tmp_path)
+    result = predictor.predict(np.zeros((240, 280, 3), dtype=np.uint8), {})
+
+    assert list(result.model_versions) == stages
+    assert [stage for stage, model in models.items() if model.calls] == stages
+    assert result.top3[0]["stage"] == stages[-1]
+    assert result.probabilities["disease.malignant"] == pytest.approx(disease[5])
+    assert result.needs_specialist is needs_specialist
+    assert result.high_risk_alert is ("lesion_type" in stages)
 
 
 def test_invalid_model_shape_fails_without_returning_partial_prediction() -> None:

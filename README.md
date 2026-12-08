@@ -6,9 +6,9 @@ DermaGuard demonstrates a single clinic’s skin case review workflow with bundl
 
 The product requirements, agent instructions, and implementation backlog are in [PRD.md](PRD.md), [AGENTS.md](AGENTS.md), and [TASKS.md](TASKS.md). `PRD.md` preserves the longer-term product vision; `TASKS.md` is scoped to the faster demo build; [docs/long-term-roadmap.md](docs/long-term-roadmap.md) preserves the original detailed backlog.
 
-The project uses two local Keras skin-classifier artifacts and includes a training notebook. Git ignores the model binaries. The demo worker runs the binary model first and conditionally runs the lesion-type model. The lesion-type class order still needs independent verification against the exact exported model’s labels. Brain MRI is deferred.
+The local demo supports Skin and single-slice Brain MRI inference. The Skin v2 profile runs the six-group classifier first and sends a malignant result to the existing follow-up models. The Brain MRI classifier accepts one JPEG or PNG slice. Full MRI studies are deferred. Model files and training notebooks stay local. [Skin model card](docs/models/skin.md) · [Brain MRI model card](docs/models/brain_mri.md)
 
-After signing in, the demo opens an English or Arabic chooser for 16 medical specialties. Each specialty has its own patient directory and case history. Legacy Designs links open the Skin workspace after sign-in. See the [project review](docs/project-review.md) for findings on the planning files and codebase.
+After signing in, the demo opens an English or Arabic chooser for 16 medical specialties. Each specialty has its own case history, and the clinic patient directory brings visits from every specialty together. Legacy Designs links open the Skin workspace after sign-in. The [original project review](docs/project-review.md) documents the earlier design phase.
 
 ## Repository layout
 
@@ -44,11 +44,13 @@ python -m app.seed_demo
 uvicorn app.main:app --reload --port 8000
 ```
 
-The seeded accounts are `clinician@demo.dermaguard.local` (clinician role) and `staff@demo.dermaguard.local` (staff role). Their passwords are the values you set in `.env`.
+The seed creates the clinic's clinician and staff accounts. The example environment also enables a clinic administrator and a second clinician. Use **Clinic administration** to assign doctors to specialties. The server requires an active specialty assignment before a doctor can accept, decline, or save an AI review. [Demo accounts and setup](docs/demo/run-guide.md)
 
-Open the [demo](http://127.0.0.1:5173/), sign in, and choose a specialty. Add a fictional patient by name, or select an existing patient in **New case**. The case stores the optional visit date and examining doctor, and appears under the patient's name in the specialty's history. The Skin workspace also accepts synthetic JPEG, PNG, and WebP uploads or bundled samples, stores sanitized photos privately, and queues predictions for clinician review. The other specialties save patient and visit records.
+Open **Pricing** to compare the draft EGP plans or **Subscription** to preview a plan and see the clinic's current demo access. [Free allowance and Egyptian payment options](docs/billing-preview.md)
 
-Run the prediction worker in another PowerShell window. The two local model files must be in the directory configured by `MODELS_DIR`. The example configuration points to the repository root when run from `backend`.
+Open the [demo](http://127.0.0.1:5173/), sign in, and choose a specialty. Add a fictional patient by name, or select an existing patient in **New case**. The case stores the optional visit date and examining doctor, and appears under the patient's name in the specialty's history. Skin accepts synthetic JPEG, PNG, and WebP uploads or bundled samples. Brain MRI accepts a synthetic JPEG or PNG slice when enabled. Images are sanitized and stored privately. Paid demo access queues predictions for clinician review.
+
+Run the prediction worker in another PowerShell window. Put the local model files in `MODELS_DIR`, which points to the repository root in the example configuration. Set `DEMO_PREDICTION_PROFILE=disease_first` for Skin v2 and `DEMO_MRI_ENABLED=true` for Brain MRI in `backend/.env` before starting the API and worker. [Demo run guide](docs/demo/run-guide.md)
 
 ```powershell
 Set-Location backend
@@ -79,7 +81,7 @@ Open the [demo](http://127.0.0.1:5173/) to sign in, choose a specialty, and save
 
 ### End-to-end demo test
 
-With the frontend, API, storage, and prediction worker running against the seeded local demo, run from `frontend`:
+Run the browser suite against a dedicated local demo database and object bucket. The suite leaves synthetic patients, visits, and images in that instance. With its frontend, API, storage, and prediction worker running, run from `frontend`:
 
 ```powershell
 npx playwright install chromium
@@ -87,6 +89,8 @@ npm run test:e2e
 ```
 
 The tests add a synthetic Skin case, wait for the local models, and verify that the clinician review and the original model output persist after signing in again. They also save a named Dental patient and visit, then verify that Brain cannot access the Dental case. The tests default to `http://127.0.0.1:5173` and the example clinician credentials. Set `DEMO_E2E_URL` to use a different loopback port and set `DEMO_CLINICIAN_EMAIL` and `DEMO_CLINICIAN_PASSWORD` if you seeded a different local login. If using an installed Chrome or Edge browser, set `DEMO_E2E_CHANNEL` to `chrome` or `msedge`.
+
+When the local worker uses `DEMO_PREDICTION_PROFILE=disease_first`, set `DEMO_E2E_DISEASE_FIRST=true` for the browser tests. They then verify the six-group stage in the saved Skin result. [Demo run guide](docs/demo/run-guide.md)
 
 ## Contribution workflow
 

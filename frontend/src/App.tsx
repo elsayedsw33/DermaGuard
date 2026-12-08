@@ -9,7 +9,6 @@ import {
 } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
-import "./workspaces/collections.css";
 import { isDemoSpecialty } from "./features/demo/demo-specialties";
 
 const DemoWorkspace = lazy(() => import("./features/demo/demo-workspace"));
@@ -29,6 +28,9 @@ function Header() {
           {t("ui.app")}
         </Link>
         <div className="masthead-actions">
+          <Link className="quiet-button billing-nav-link" to="/pricing">
+            {t("demo.billing.pricing")}
+          </Link>
           <button
             className="quiet-button language-button"
             type="button"
@@ -64,10 +66,22 @@ function MissingPage() {
 function DemoEntry() {
   const { t } = useTranslation();
   const { pathname } = useLocation();
+  const page =
+    pathname === "/clinic-admin"
+      ? "admin"
+      : pathname === "/patients"
+        ? "patients"
+        : pathname === "/pricing"
+          ? "pricing"
+          : pathname === "/app/billing"
+            ? "billing"
+            : pathname === "/register"
+              ? "register"
+              : undefined;
   const match = matchPath("/cases/:specialty?", pathname);
   const specialty = match ? (match.params.specialty ?? "skin") : undefined;
   if (
-    (pathname !== "/" && !match) ||
+    (pathname !== "/" && !match && !page) ||
     (specialty && !isDemoSpecialty(specialty))
   ) {
     return <MissingPage />;
@@ -77,6 +91,7 @@ function DemoEntry() {
     <Suspense fallback={<p role="status">{t("demo.loading")}</p>}>
       <DemoWorkspace
         header={<Header />}
+        page={page}
         specialty={
           specialty && isDemoSpecialty(specialty) ? specialty : undefined
         }

@@ -5,14 +5,17 @@ from typing import Literal
 from uuid import UUID
 
 from sqlalchemy import (
+    JSON,
     Boolean,
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     String,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -51,6 +54,97 @@ class User(Base):
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     failed_login_count: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ClinicReviewAdmin(Base):
+    """Explicit clinic grant to manage specialty review assignments."""
+
+    __tablename__ = "clinic_review_admins"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["org_id", "user_id"],
+            ["users.org_id", "users.id"],
+            name="clinic_review_admin_user",
+            ondelete="CASCADE",
+        ),
+        UniqueConstraint("org_id", "user_id", name="clinic_review_admin_membership"),
+    )
+
+    org_id: Mapped[UUID] = mapped_column(nullable=False)
+    user_id: Mapped[UUID] = mapped_column(nullable=False)
+
+
+class ClinicSpecialtyVisibility(DatabaseModel):
+    """One set of home-screen specialty preferences per clinic."""
+
+    __tablename__ = "clinic_specialty_visibility"
+
+    org_id: Mapped[UUID] = mapped_column(
+        ForeignKey("organizations.id", ondelete="CASCADE"), primary_key=True
+    )
+    hidden_specialties: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+
+
+class ClinicVisibilityChange(Base):
+    """Append-only record of an administrator saving specialty visibility."""
+
+    __tablename__ = "clinic_visibility_changes"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["org_id", "actor_id"],
+            ["users.org_id", "users.id"],
+            name="clinic_visibility_actor",
+            ondelete="RESTRICT",
+        ),
+        Index("ix_clinic_visibility_changes_org_created", "org_id", "created_at"),
+    )
+
+    org_id: Mapped[UUID] = mapped_column(nullable=False)
+    actor_id: Mapped[UUID] = mapped_column(nullable=False)
+    hidden_specialties: Mapped[list[str]] = mapped_column(JSON, nullable=False)
+    request_id: Mapped[str | None] = mapped_column(String(64))
+
+
+class SpecialtyAssignment(Base):
+    """A grant and its revocation, retained for the clinic's assignment history."""
+
+    __tablename__ = "specialty_assignments"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["org_id", "doctor_id"],
+            ["users.org_id", "users.id"],
+            name="specialty_assignment_doctor",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["org_id", "assigned_by"],
+            ["users.org_id", "users.id"],
+            name="specialty_assignment_grantor",
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(
+            ["org_id", "revoked_by"],
+            ["users.org_id", "users.id"],
+            name="specialty_assignment_revoker",
+            ondelete="RESTRICT",
+        ),
+        Index(
+            "ix_active_specialty_assignment",
+            "org_id",
+            "doctor_id",
+            "specialty",
+            unique=True,
+            postgresql_where=text("revoked_at IS NULL"),
+            sqlite_where=text("revoked_at IS NULL"),
+        ),
+    )
+
+    org_id: Mapped[UUID] = mapped_column(nullable=False)
+    doctor_id: Mapped[UUID] = mapped_column(nullable=False)
+    specialty: Mapped[str] = mapped_column(String(80), nullable=False)
+    assigned_by: Mapped[UUID] = mapped_column(nullable=False)
+    revoked_by: Mapped[UUID | None] = mapped_column(nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class RefreshSession(Base):

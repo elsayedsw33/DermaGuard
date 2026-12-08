@@ -30,3 +30,5 @@ def test_local_skin_artifacts_pass_synthetic_tensor_contract() -> None:
     )
     assert "binary: PASS" in result.stdout
     assert "type: PASS" in result.stdout
+    if (_PROJECT_ROOT / "new_skin.2.keras").is_file():
+        assert "disease: PASS" in result.stdout

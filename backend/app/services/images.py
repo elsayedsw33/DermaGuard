@@ -7,10 +7,17 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 from app.core.config import Settings, get_settings
-from app.ml.modules.skin.intake import SanitizedSkinImage, maximum_image_bytes, sanitize_skin_image
+from app.ml.adapters.raster import SanitizedImage, maximum_image_bytes, sanitize_image
 from app.ml.registry import read_module_manifest
 from app.models.cases import CaseImage
 from app.storage.s3 import S3ObjectStore, StorageUnavailableError
+
+
+@dataclass(frozen=True, slots=True)
+class DemoImageInput:
+    max_bytes: int
+    mime_types: list[str]
+    required_for_paid_demo: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,20 +49,31 @@ def _get_object_store(
     )
 
 
+@lru_cache(maxsize=8)
 def _input_config(module_code: str) -> Mapping[str, object]:
     manifest = read_module_manifest(module_code)
     input_config = manifest.get("input")
-    if not isinstance(input_config, Mapping):
+    if not isinstance(input_config, Mapping) or input_config.get("type") != "rgb_image":
         raise RuntimeError("Diagnostic module input configuration is invalid.")
     return input_config
 
 
-def _sanitize(contents: bytes, module_code: str) -> SanitizedSkinImage:
-    return sanitize_skin_image(contents, input_config=_input_config(module_code))
+def _sanitize(contents: bytes, module_code: str) -> SanitizedImage:
+    return sanitize_image(contents, input_config=_input_config(module_code))
 
 
-def case_image_max_bytes(module_code: str) -> int:
-    return maximum_image_bytes(_input_config(module_code))
+def demo_image_input(module_code: str, settings: Settings) -> DemoImageInput | None:
+    if module_code not in settings.demo_image_modules:
+        return None
+    config = _input_config(module_code)
+    formats = config.get("formats")
+    if not isinstance(formats, list) or not all(isinstance(value, str) for value in formats):
+        raise RuntimeError("Diagnostic module image formats are invalid.")
+    return DemoImageInput(
+        maximum_image_bytes(config),
+        [f"image/{value}" for value in formats],
+        config.get("required_for_paid_demo") is True,
+    )
 
 
 async def store_case_image(contents: bytes, *, module_code: str) -> StoredImageMetadata:
@@ -73,11 +91,11 @@ async def store_case_image(contents: bytes, *, module_code: str) -> StoredImageM
     )
 
 
-async def prepare_case_image(contents: bytes, *, module_code: str) -> SanitizedSkinImage:
+async def prepare_case_image(contents: bytes, *, module_code: str) -> SanitizedImage:
     return await asyncio.to_thread(_sanitize, contents, module_code)
 
 
-async def put_prepared_image(sanitized: SanitizedSkinImage, *, settings: Settings) -> None:
+async def put_prepared_image(sanitized: SanitizedImage, *, settings: Settings) -> None:
     """Write the prepared bytes after their database references have been staged."""
 
     store = _configured_store(settings)

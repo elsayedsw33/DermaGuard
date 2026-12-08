@@ -43,10 +43,31 @@ python scripts/validate_skin_artifacts.py
 - Both model files are SHA-256 checked against the manifest before loading. A process-local registry cache constructs the module once per module code and model directory.
 - Input must be a decoded HWC RGB `uint8` array. The shared preprocessing path resizes to 300×300 and casts to float32 without dividing by 255; file magic-byte, size, dimension, and metadata stripping checks belong to the separate image-intake task.
 - Both classifiers consume the image only. Optional intake metadata is saved with the demo case for the workflow.
-- The binary model always runs. The type model runs only when the binary model's highest-probability class is `malignant`. If the binary model selects `benign`, type probabilities are omitted.
+- In the default profile, the binary model runs first. The type model runs when the binary model's highest-probability class is `malignant`. If the binary model selects `benign`, type probabilities are omitted.
 - Each evaluated stage is checked for finite, bounded probabilities that sum to 1. `needs_specialist` is set if any evaluated stage has a top probability below 0.60. The manifest high-risk alert is set if `mel`, `bcc`, or `scc` appears in the type model's top two at probability ≥ 0.25.
 - The demo shows raw softmax scores and threshold-triggered flags on computer-generated images. Probability calibration, behavior on out-of-distribution inputs, and local clinical performance remain unverified.
 - The prediction result carries per-stage model versions and SHA-256 values, a hashed input tensor, elapsed inference time, and the required “AI suggestion — requires clinician confirmation.” disclaimer. It does not create database records, generate a heatmap, or establish clinical performance.
+
+## Optional disease-first demo profile
+
+`new_skin.2.keras` was supplied alongside the local `new_skin.2.ipynb` notebook. It has a 512 × 512 RGB input, an EfficientNetB6 backbone with internal rescaling, and six softmax outputs. SHA-256 `1cd3d1a741cbd01cae10ef6871c7413e78fe518125c4160d69e6f8378df2d8d8` pins this artifact. Run `python scripts/validate_skin_artifacts.py --disease-only` from the repository root to check it on a synthetic tensor.
+
+The notebook assigns labels in this output order. The artifact carries the output shape and weights. The index-to-label mapping comes from the notebook's numbered training folders and the directory loader's alphabetical order.
+
+| Output index | Notebook label | Demo label |
+| --- | --- | --- |
+| 0 | `1. Enfeksiyonel` | Infection-related |
+| 1 | `2. Ekzama` | Eczema |
+| 2 | `3. Akne` | Acne |
+| 3 | `4. Pigment` | Pigmentation |
+| 4 | `5. Benign` | Benign |
+| 5 | `6. Malign` | Malignant |
+
+The notebook's training pipeline decodes three RGB channels, resizes with TensorFlow to 512 × 512 and passes float32 values in 0–255 to the first stage. The older malignancy and lesion-type classifiers continue to use 300 × 300 inputs. The notebook fine-tunes a checkpoint referenced from another Kaggle notebook. The checkpoint lineage and patient-level separation of the dataset splits have not been independently verified.
+
+A synthetic-input smoke check verified six finite scores that sum to 1. Controlled tests cover malignant routing and disagreement between the group and malignancy models. The six groups cover the training dataset's label set. Clinical performance, probability calibration, and the ability to rule out cancer remain unverified.
+
+The local `disease_first` profile runs the group classifier first. A top malignant group runs the binary malignancy model. The lesion-type classifier runs when both stages rank malignant first. A disagreement between the first two stages sets the existing specialist-review flag and skips lesion typing. The existing uncertainty threshold applies to every stage that ran. The two-stage profile remains the default, and saved cases retain their original scores and model versions.
 
 ## Image intake
 

@@ -78,6 +78,8 @@ Hospitals subscribe to the modules they need (included in the plan or bought as 
 
 ### 5.3 Patients
 - FR-P1. Create/edit/archive patients: medical record number (MRN, unique per org), full name, date of birth, sex, phone, notes, optional history fields (previous skin cancer, family history, sun exposure).
+- The synthetic demo uses one clinic directory and a visit timeline keyed by patient ID across specialties. A clinic administrator can choose which specialty cards appear on the home screen.
+- Each demo case can store a short visit summary and the doctor's prescription alongside the visit date and examining doctor. These optional notes are available in the case and the patient's visit timeline.
 - FR-P2. Search by name, MRN, or phone. Pagination and sorting.
 - FR-P3. Patient page shows timeline of all cases and lesions.
 - FR-P4. Archive instead of hard-delete (soft delete). Hard delete by Owner only, with confirmation and audit entry.
@@ -108,6 +110,8 @@ Hospitals subscribe to the modules they need (included in the plan or bought as 
 - FR-R2. Final diagnosis is stored separately from the AI prediction (never overwrite the prediction).
 - FR-R3. Optional field for **biopsy/histopathology result** (ground truth) — used later for model improvement and performance tracking.
 - FR-R4. Cases have statuses: `draft → processing → awaiting_review → reviewed → archived`.
+- FR-R5. The clinic administrator assigns clinicians to specialties. An assigned clinician can accept or decline a case in that specialty. The API checks the current assignment at submission.
+- FR-R6. Doctors assigned to a specialty can add or edit the prescription and visit summary on a saved case. Clinic staff can read all cases within their clinic. Editing saved visit notes and submitting clinician reviews require a current specialty assignment.
 
 ### 5.7 Reports
 - FR-REP1. Export a **PDF report** per case: org logo, patient info, images, heatmap, top-3 predictions, clinician final diagnosis, disclaimer, model version, date, clinician name/signature.
@@ -155,6 +159,7 @@ See Section 9 for full details.
 | Support | Email | Email + chat | Priority | Dedicated |
 
 - **Free trial:** 14 days, Starter limits, no card required (card required to continue).
+- **Free tier:** Patient records, case history, doctor assignments, and review remain available. The provisional allowance is three saved photos per clinic, with the final number to be decided. Photo prediction is a paid feature.
 - **Overage:** when analyses run out, the user sees a “Upgrade or buy add-on pack” prompt. Add-on: +100 analyses for a one-time price (one-time payment).
 - **Extra modules:** any module not included in the plan is sold as a monthly **module add-on** (one recurring price per module, mapped to a gateway plan). Newly launched specialties are sold the same way; a module can be flagged `standard` (included in Hospital) or `premium` (always an add-on).
 - **Limits and module access are enforced by the backend**, not the frontend.

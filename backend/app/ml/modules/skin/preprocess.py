@@ -1,4 +1,4 @@
-"""Skin image preprocessing matching the checked training notebook."""
+"""Shared RGB preprocessing matching the Skin training notebooks."""
 
 from __future__ import annotations
 

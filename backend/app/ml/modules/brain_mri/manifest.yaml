@@ -1,0 +1,29 @@
+code: brain_mri
+predictor: app.ml.modules.brain_mri.predictor:BrainMriPredictor
+name:
+  en: Brain MRI
+  ar: الرنين المغناطيسي للدماغ
+specialty: neurology
+modality: mri
+input:
+  type: rgb_image
+  formats: [jpeg, png]
+  allow_opaque_alpha: true
+  minimum_dimensions: [64, 64]
+  maximum_size_mb: 10
+  maximum_pixels: 4000000
+  model_dimensions: [299, 299]
+  color_order: RGB
+  scaling: float32_0_1
+  interpolation: nearest
+models:
+  mri_slice:
+    file: mri.keras
+    sha256: f661fcec05bc3641921461eb1fcaa1f3d2a5b68b57bce5a1ef23714c765974c8
+    version: brain-mri-f661fcec05bc
+    classes: [glioma, meningioma, notumor, pituitary]
+uncertainty_threshold: 0.60
+high_risk_classes: []
+alert_probability_threshold: 1.0
+queue: brain_mri_gpu
+viewer: image

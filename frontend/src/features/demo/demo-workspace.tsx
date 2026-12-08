@@ -1,6 +1,7 @@
 import {
   QueryClient,
   QueryClientProvider,
+  useIsMutating,
   useMutation,
   useQuery,
   useQueryClient,
@@ -9,7 +10,7 @@ import { useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { useForm } from "react-hook-form";
 import { useTranslation } from "react-i18next";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { z } from "zod";
 
 import {
@@ -17,24 +18,38 @@ import {
   createDemoPatient,
   getCaseHistory,
   getCaseOptions,
+  getClinicPatients,
+  getReviewAdminAccess,
   signIn,
   signOut,
   submitCase,
 } from "../../api/demo";
 import type {
   DemoCaseInput,
+  DemoCaseOptions,
   DemoPatientCreate,
   DemoSpecialty,
   LoginRequest,
+  PatientSummary,
   TokenResponse,
 } from "../../api/demo";
 import { DemoCaseForm } from "./demo-case-form";
+import { PricingPage, SubscriptionPage } from "./demo-billing";
 import { DemoCaseHistory } from "./demo-case-history";
 import type { HistoryStatus } from "./demo-case-history";
 import { DemoCaseResult } from "./demo-case-result";
-import { DemoPatients } from "./demo-patients";
+import { DemoClinicAdmin } from "./demo-clinic-admin";
+import { ClinicPatientDirectory } from "./demo-directory";
+import { clinicPatientsKey, DemoPatients } from "./demo-patients";
 import { errorKey } from "./demo-errors";
-import { SpecialtyChooser } from "./demo-specialties";
+import { caseWriteKey } from "./demo-query-keys";
+import { DemoRegisterPreview } from "./demo-register-preview";
+import { DemoSidebar } from "./demo-sidebar";
+import type { DemoSignOutAction } from "./demo-sidebar";
+import {
+  SignedInSpecialties,
+  SpecialtyVisibilitySettings,
+} from "./demo-specialty-visibility";
 import "./demo-workspace.css";
 
 const email = z.string().trim().email().max(254);
@@ -106,41 +121,25 @@ function SignInForm({
           {t(login.isPending ? "demo.signingIn" : "demo.signIn")}
         </button>
       </form>
+      <p className="demo-auth-switch">
+        {t("demo.register.newClinic")}{" "}
+        <Link to="/register">{t("demo.register.signUp")}</Link>
+      </p>
     </section>
   );
 }
 
 function DemoSession({
   session,
-  onSignOut,
-  busy,
   children,
 }: {
   session: TokenResponse;
-  onSignOut: () => void;
-  busy?: boolean;
   children?: ReactNode;
 }) {
-  const { t } = useTranslation();
-  const logout = useMutation({
-    mutationFn: () => signOut(session),
-    onSuccess: onSignOut,
-  });
   return (
     <div className="demo-session">
       <span>{session.user.organization_name}</span>
-      <div className="demo-session-actions">
-        {children}
-        <button
-          type="button"
-          className="quiet-button"
-          disabled={logout.isPending || busy}
-          onClick={() => logout.mutate()}
-        >
-          {t("demo.signOut")}
-        </button>
-      </div>
-      {logout.error && <p role="alert">{t(errorKey(logout.error))}</p>}
+      {children && <div className="demo-session-actions">{children}</div>}
     </div>
   );
 }
@@ -158,13 +157,17 @@ function SignedInWorkspace({
   const client = useQueryClient();
   const [searchParams] = useSearchParams();
   const selectedCase = searchParams.get("case");
+  const requestedPatient = searchParams.get("patient");
   const [savedId, setSavedId] = useState<string>();
-  const [intakeOpen, setIntakeOpen] = useState(false);
+  const [intakeState, setIntakeState] = useState<
+    "unopened" | "open" | "closed"
+  >(requestedPatient ? "open" : "unopened");
+  const intakeOpen = intakeState === "open";
   const [search, setSearch] = useState("");
   const [historyStatus, setHistoryStatus] = useState<HistoryStatus>("all");
   const historyKey = ["demo", session.user.id, specialty, "history"];
   const optionsKey = ["demo", session.user.id, specialty, "options"];
-  const canPredict = specialty === "skin";
+  const sharedPatientsKey = clinicPatientsKey(session.user.id);
 
   function clearHistoryFilters() {
     setSearch("");
@@ -188,6 +191,13 @@ function SignedInWorkspace({
     queryFn: ({ signal }) =>
       withSession((token) => getCaseOptions(token, specialty, signal)),
   });
+  const canPredict = Boolean(options.data?.max_photo_bytes);
+  const sharedPatients = useQuery({
+    queryKey: sharedPatientsKey,
+    enabled: intakeOpen && !selectedCase,
+    queryFn: ({ signal }) =>
+      withSession((token) => getClinicPatients(token, signal)),
+  });
   const history = useQuery({
     queryKey: historyKey,
     enabled: !selectedCase,
@@ -200,18 +210,56 @@ function SignedInWorkspace({
         : false,
   });
   const save = useMutation({
+    mutationKey: caseWriteKey,
     mutationFn: (input: DemoCaseInput) =>
       withSession((token) => submitCase(token, specialty, input)),
     onSuccess: async (record) => {
       setSavedId(record.id);
       clearHistoryFilters();
-      await client.invalidateQueries({ queryKey: historyKey });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: historyKey }),
+        client.invalidateQueries({ queryKey: optionsKey }),
+        client.invalidateQueries({
+          queryKey: [
+            "demo",
+            session.user.id,
+            "patient-timeline",
+            record.patient_id,
+          ],
+        }),
+        client.invalidateQueries({
+          queryKey: ["demo", session.user.id, "billing-status"],
+        }),
+      ]);
+    },
+    onError: (error) => {
+      if (
+        error instanceof ApiError &&
+        error.problemType === "urn:dermaguard:photo-limit"
+      )
+        void client.invalidateQueries({ queryKey: optionsKey });
     },
   });
   const addPatient = useMutation({
+    mutationKey: caseWriteKey,
     mutationFn: (input: DemoPatientCreate) =>
       withSession((token) => createDemoPatient(token, specialty, input)),
-    onSuccess: () => client.invalidateQueries({ queryKey: optionsKey }),
+    onSuccess: (patient) => {
+      client.setQueryData<DemoCaseOptions>(optionsKey, (current) => {
+        if (!current || current.patients.some((item) => item.id === patient.id))
+          return current;
+        return { ...current, patients: [...current.patients, patient] };
+      });
+      client.setQueryData<PatientSummary[]>(sharedPatientsKey, (current) =>
+        current && !current.some((item) => item.id === patient.id)
+          ? [...current, patient]
+          : current,
+      );
+      return Promise.all([
+        client.invalidateQueries({ queryKey: optionsKey }),
+        client.invalidateQueries({ queryKey: sharedPatientsKey }),
+      ]);
+    },
   });
   async function saveCase(input: DemoCaseInput) {
     try {
@@ -222,22 +270,9 @@ function SignedInWorkspace({
     }
   }
 
-  async function savePatient(input: DemoPatientCreate) {
-    try {
-      await addPatient.mutateAsync(input);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
   return (
     <>
-      <DemoSession
-        session={session}
-        onSignOut={() => onExit(false)}
-        busy={save.isPending || addPatient.isPending}
-      >
+      <DemoSession session={session}>
         {!selectedCase && (
           <button
             type="button"
@@ -245,7 +280,7 @@ function SignedInWorkspace({
             aria-expanded={intakeOpen}
             aria-controls="demo-intake"
             disabled={save.isPending}
-            onClick={() => setIntakeOpen(!intakeOpen)}
+            onClick={() => setIntakeState(intakeOpen ? "closed" : "open")}
           >
             {t(intakeOpen ? "demo.history.hideIntake" : "demo.newCase")}
           </button>
@@ -258,13 +293,16 @@ function SignedInWorkspace({
           specialty={specialty}
           user={session.user}
           withSession={withSession}
-          onReview={() =>
-            void client.invalidateQueries({ queryKey: historyKey })
-          }
+          onCaseChange={() => {
+            void client.invalidateQueries({ queryKey: historyKey });
+            void client.invalidateQueries({
+              queryKey: ["demo", session.user.id, "patient-timeline"],
+            });
+          }}
         />
       ) : (
         <>
-          {!canPredict && (
+          {options.data && !canPredict && (
             <p className="demo-context small-note">
               {t("demo.specialties.recordsOnly")}
             </p>
@@ -289,16 +327,40 @@ function SignedInWorkspace({
                 </button>
               </div>
             )}
-            {options.data &&
-              (options.data.patients.length ? (
+            {intakeOpen && sharedPatients.isPending && !options.isPending && (
+              <p role="status">{t("demo.loading")}</p>
+            )}
+            {intakeOpen && sharedPatients.error && (
+              <div className="demo-error">
+                <p role="alert">{t(errorKey(sharedPatients.error))}</p>
+                <button
+                  className="quiet-button"
+                  type="button"
+                  onClick={() => void sharedPatients.refetch()}
+                >
+                  {t("demo.retry")}
+                </button>
+              </div>
+            )}
+            {intakeState !== "unopened" &&
+              options.data &&
+              sharedPatients.data && (
                 <DemoCaseForm
-                  options={options.data}
+                  options={{ ...options.data, patients: sharedPatients.data }}
+                  specialty={specialty}
+                  initialPatient={
+                    sharedPatients.data.some(
+                      (patient) => patient.id === requestedPatient,
+                    )
+                      ? (requestedPatient ?? undefined)
+                      : undefined
+                  }
                   pending={save.isPending}
                   onSave={saveCase}
+                  addingPatientPending={addPatient.isPending}
+                  onAddPatient={addPatient.mutateAsync}
                 />
-              ) : (
-                <p>{t("demo.noPatients")}</p>
-              ))}
+              )}
             {save.error && (
               <p className="demo-feedback" role="alert">
                 {t(errorKey(save.error))}
@@ -306,7 +368,11 @@ function SignedInWorkspace({
             )}
             {savedId && !save.isPending && !save.error && (
               <p className="demo-feedback" role="status">
-                {t(canPredict ? "demo.saved" : "demo.specialties.savedRecord")}
+                {t(
+                  save.data?.status === "processing"
+                    ? "demo.saved"
+                    : "demo.specialties.savedRecord",
+                )}
               </p>
             )}
           </section>
@@ -343,8 +409,7 @@ function SignedInWorkspace({
             <DemoPatients
               patients={options.data.patients}
               pending={addPatient.isPending}
-              error={addPatient.error}
-              onAdd={savePatient}
+              onAdd={addPatient.mutateAsync}
             />
           )}
         </>
@@ -356,11 +421,20 @@ function SignedInWorkspace({
 export default function DemoWorkspace({
   header,
   specialty,
+  page,
 }: {
   header: ReactNode;
   specialty?: DemoSpecialty;
+  page?: "admin" | "pricing" | "billing" | "patients" | "register";
 }) {
   const { t } = useTranslation();
+  const { hash, key: locationKey } = useLocation();
+  const pricingPage = page === "pricing";
+  const registerPage = page === "register";
+  const publicPage = pricingPage || registerPage;
+  const billingPage = page === "billing";
+  const adminPage = page === "admin";
+  const patientsPage = page === "patients";
   const [session, setSession] = useState<TokenResponse | null>(null);
   const [expired, setExpired] = useState(false);
   const [client] = useState(
@@ -371,18 +445,68 @@ export default function DemoWorkspace({
         },
       }),
   );
-  const workspaceTitle = specialty
-    ? t("demo.specialties.workspace", {
-        name: t(`demo.specialties.names.${specialty}`),
-      })
-    : t("demo.specialties.title");
-  const pageTitle = session ? workspaceTitle : t("demo.signIn");
+  const logout = useMutation(
+    { mutationFn: signOut, onSuccess: () => exitSession(false) },
+    client,
+  );
+  const caseWrites = useIsMutating({ mutationKey: caseWriteKey }, client);
+  const signOutAction: DemoSignOutAction = {
+    run: () => {
+      if (session) logout.mutate(session);
+    },
+    disabled: logout.isPending || caseWrites > 0,
+    error: logout.error,
+  };
+  const adminAccess = useQuery(
+    {
+      queryKey: ["demo", session?.user.id, "review-admin-access"],
+      enabled: session !== null && !publicPage,
+      queryFn: async ({ signal }) => {
+        if (!session) return { allowed: false };
+        try {
+          return await getReviewAdminAccess(session.access_token, signal);
+        } catch (error) {
+          if (error instanceof ApiError && error.status === 401)
+            exitSession(true);
+          throw error;
+        }
+      },
+    },
+    client,
+  );
+  const workspaceTitle = billingPage
+    ? t("demo.billing.subscription")
+    : adminPage
+      ? t("demo.admin.title")
+      : patientsPage
+        ? t("demo.directory.title")
+        : specialty
+          ? t("demo.specialties.workspace", {
+              name: t(`demo.specialties.names.${specialty}`),
+            })
+          : t("demo.specialties.title");
+  const pageTitle = registerPage
+    ? t("demo.register.title")
+    : pricingPage
+      ? t("demo.billing.pricing")
+      : session
+        ? workspaceTitle
+        : t("demo.signIn");
   const appName = t("ui.app");
   useEffect(() => {
     document.title = `${pageTitle} · ${appName}`;
   }, [pageTitle, appName]);
+  const canManageClinic = adminAccess.data?.allowed === true;
+  useEffect(() => {
+    if (!adminPage || !canManageClinic || !hash) return;
+    const section = document.getElementById(hash.slice(1));
+    if (!section?.closest(".demo-clinic-admin")) return;
+    section.focus({ preventScroll: true });
+    section.scrollIntoView({ block: "start" });
+  }, [adminPage, canManageClinic, hash, locationKey]);
 
   function exitSession(sessionExpired: boolean) {
+    logout.reset();
     client.clear();
     setSession(null);
     setExpired(sessionExpired);
@@ -391,42 +515,121 @@ export default function DemoWorkspace({
   return (
     <QueryClientProvider client={client}>
       <div className="workspace theme-dispatch">
-        {header}
-        <main id="content" className="register demo-workspace" tabIndex={-1}>
-          {!session ? (
-            <>
-              <header className="demo-heading">
-                <h1>{t("demo.workspace")}</h1>
-                <p>{t("ui.preview")}</p>
-              </header>
-              <SignInForm expired={expired} onSignIn={setSession} />
-            </>
-          ) : specialty ? (
-            <>
-              <header className="demo-heading">
-                <Link className="demo-specialty-back" to="/">
-                  {t("demo.specialties.all")}
-                </Link>
-                <h1>{workspaceTitle}</h1>
-                <p>{t("ui.preview")}</p>
-              </header>
-              <SignedInWorkspace
-                key={specialty}
-                session={session}
-                specialty={specialty}
-                onExit={exitSession}
-              />
-            </>
-          ) : (
-            <>
-              <DemoSession
-                session={session}
-                onSignOut={() => exitSession(false)}
-              />
-              <SpecialtyChooser />
-            </>
+        <div
+          className="demo-shell"
+          data-signed-in={session !== null && !publicPage}
+        >
+          {header}
+          {session && !publicPage && (
+            <DemoSidebar
+              canManageClinic={canManageClinic}
+              signOutAction={signOutAction}
+            />
           )}
-        </main>
+          <main id="content" className="register demo-workspace" tabIndex={-1}>
+            {!publicPage && logout.error && (
+              <p id="demo-signout-error" role="alert">
+                {t(errorKey(logout.error))}
+              </p>
+            )}
+            {registerPage ? (
+              <DemoRegisterPreview />
+            ) : pricingPage ? (
+              <PricingPage />
+            ) : !session ? (
+              <>
+                <header className="demo-heading">
+                  <h1>{t("demo.workspace")}</h1>
+                  <p>{t("ui.preview")}</p>
+                </header>
+                <SignInForm expired={expired} onSignIn={setSession} />
+              </>
+            ) : billingPage ? (
+              <>
+                <header className="demo-heading">
+                  <h1>{workspaceTitle}</h1>
+                </header>
+                <div className="billing-session">
+                  <DemoSession session={session} />
+                </div>
+                <SubscriptionPage
+                  session={session}
+                  onExpired={() => exitSession(true)}
+                />
+              </>
+            ) : patientsPage ? (
+              <>
+                <header className="demo-heading">
+                  <h1>{workspaceTitle}</h1>
+                  <p>{t("ui.preview")}</p>
+                </header>
+                <DemoSession session={session} />
+                <ClinicPatientDirectory
+                  session={session}
+                  onExpired={() => exitSession(true)}
+                />
+              </>
+            ) : adminPage ? (
+              <>
+                <header className="demo-heading">
+                  <h1>{workspaceTitle}</h1>
+                </header>
+                <DemoSession session={session} />
+                {adminAccess.isPending && (
+                  <p role="status">{t("demo.loading")}</p>
+                )}
+                {adminAccess.error && (
+                  <div className="demo-error">
+                    <p role="alert">{t(errorKey(adminAccess.error))}</p>
+                    <button
+                      className="quiet-button"
+                      type="button"
+                      onClick={() => void adminAccess.refetch()}
+                    >
+                      {t("demo.retry")}
+                    </button>
+                  </div>
+                )}
+                {adminAccess.data?.allowed === false && (
+                  <p role="alert">{t("demo.admin.denied")}</p>
+                )}
+                {adminAccess.data?.allowed && (
+                  <>
+                    <SpecialtyVisibilitySettings
+                      session={session}
+                      onExpired={() => exitSession(true)}
+                    />
+                    <DemoClinicAdmin
+                      session={session}
+                      onExpired={() => exitSession(true)}
+                    />
+                  </>
+                )}
+              </>
+            ) : specialty ? (
+              <>
+                <header className="demo-heading">
+                  <h1>{workspaceTitle}</h1>
+                  <p>{t("ui.preview")}</p>
+                </header>
+                <SignedInWorkspace
+                  key={specialty}
+                  session={session}
+                  specialty={specialty}
+                  onExit={exitSession}
+                />
+              </>
+            ) : (
+              <>
+                <DemoSession session={session} />
+                <SignedInSpecialties
+                  session={session}
+                  onExpired={() => exitSession(true)}
+                />
+              </>
+            )}
+          </main>
+        </div>
       </div>
     </QueryClientProvider>
   );

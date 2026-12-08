@@ -24,8 +24,12 @@ async def predict(
 ) -> PredictionResult:
     """Run the selected module outside the event loop using its cached predictor."""
 
+    config = settings or get_settings()
     predictor = await asyncio.to_thread(
-        get_predictor, module_code, models_dir=(settings or get_settings()).models_dir
+        get_predictor,
+        module_code,
+        models_dir=config.models_dir,
+        profile=config.demo_prediction_profile,
     )
     return await predictor.predict_async(image, metadata)
 

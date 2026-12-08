@@ -14,6 +14,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v7
@@ -42,7 +44,7 @@ jobs:
 
       - name: Audit Python dependencies
         working-directory: backend
-        run: pip-audit -r requirements.txt
+        run: pip-audit -r requirements.txt -r requirements-ml.txt
 
       - name: Set up Node.js
         uses: actions/setup-node@v7

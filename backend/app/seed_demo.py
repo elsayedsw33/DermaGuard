@@ -1,7 +1,7 @@
 """Create the single synthetic clinic and its demo clinician/staff accounts."""
 
 import asyncio
-from uuid import uuid5
+from uuid import UUID, uuid5
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -9,8 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.config import Settings, get_settings
 from app.core.security import hash_password
 from app.db.session import get_engine, get_session_factory
-from app.models.auth import Organization, User
+from app.models.auth import ClinicReviewAdmin, Organization, User
 from app.models.cases import AuditEvent, Case, Patient
+from app.repositories import clinic_team as team_repository
 from app.services.auth import set_tenant_scope
 
 
@@ -19,8 +20,42 @@ def _validate_settings(settings: Settings) -> None:
         raise ValueError("Demo accounts may only be seeded in development or test.")
     if len(settings.demo_clinician_password) < 10 or len(settings.demo_staff_password) < 10:
         raise ValueError("Set both demo passwords to at least 10 characters before seeding.")
-    if settings.demo_clinician_password == settings.demo_staff_password:
-        raise ValueError("Use different passwords for the demo clinician and staff accounts.")
+    accounts = [
+        (settings.demo_clinician_email, settings.demo_clinician_password),
+        (settings.demo_staff_email, settings.demo_staff_password),
+    ]
+    if settings.demo_clinic_admin_password:
+        accounts.append((settings.demo_clinic_admin_email, settings.demo_clinic_admin_password))
+    if settings.demo_second_clinician_password:
+        accounts.append(
+            (settings.demo_second_clinician_email, settings.demo_second_clinician_password)
+        )
+    if any(len(password) < 10 for _, password in accounts):
+        raise ValueError("Use passwords of at least 10 characters for demo accounts.")
+    if len({email.strip().lower() for email, _ in accounts}) != len(accounts) or len(
+        {password for _, password in accounts}
+    ) != len(accounts):
+        raise ValueError("Use distinct emails and passwords for the demo accounts.")
+
+
+async def _seed_account(
+    session: AsyncSession, org_id: UUID, email: str, role: str, password: str
+) -> User:
+    email = email.strip().lower()
+    user = await session.scalar(select(User).where(User.org_id == org_id, User.email == email))
+    if user is None:
+        user = User(
+            org_id=org_id,
+            email=email,
+            password_hash=hash_password(password),
+            role=role,
+            is_active=True,
+        )
+        session.add(user)
+        await session.flush()
+    elif user.role != role:
+        raise ValueError("A seeded account has a different role from the configured role.")
+    return user
 
 
 async def seed_demo(
@@ -46,36 +81,57 @@ async def seed_demo(
                 await session.flush()
             await set_tenant_scope(session, organization.id)
 
-            accounts = (
-                (
-                    settings.demo_clinician_email.strip().lower(),
-                    "clinician",
-                    settings.demo_clinician_password,
-                ),
-                (settings.demo_staff_email.strip().lower(), "staff", settings.demo_staff_password),
+            clinician = await _seed_account(
+                session,
+                organization.id,
+                settings.demo_clinician_email,
+                "clinician",
+                settings.demo_clinician_password,
             )
-            seeded_users: dict[str, User] = {}
-            for email, role, password in accounts:
-                user = await session.scalar(
-                    select(User).where(User.org_id == organization.id, User.email == email)
+            await _seed_account(
+                session,
+                organization.id,
+                settings.demo_staff_email,
+                "staff",
+                settings.demo_staff_password,
+            )
+            if settings.demo_second_clinician_password:
+                await _seed_account(
+                    session,
+                    organization.id,
+                    settings.demo_second_clinician_email,
+                    "clinician",
+                    settings.demo_second_clinician_password,
                 )
-                if user is None:
-                    user = User(
-                        org_id=organization.id,
-                        email=email,
-                        password_hash=hash_password(password),
-                        role=role,
-                        is_active=True,
-                    )
-                    session.add(user)
-                    await session.flush()
-                elif user.role != role:
-                    raise ValueError(
-                        f"The seeded role for {email} does not match the configured role."
-                    )
-                seeded_users[role] = user
-
-            clinician = seeded_users["clinician"]
+            if settings.demo_clinic_admin_password:
+                admin = await _seed_account(
+                    session,
+                    organization.id,
+                    settings.demo_clinic_admin_email,
+                    "staff",
+                    settings.demo_clinic_admin_password,
+                )
+                if not await team_repository.has_review_admin_grant(
+                    session, org_id=organization.id, user_id=admin.id
+                ):
+                    session.add(ClinicReviewAdmin(org_id=organization.id, user_id=admin.id))
+                    if (
+                        await team_repository.get_assignment(
+                            session,
+                            org_id=organization.id,
+                            doctor_id=clinician.id,
+                            specialty="skin",
+                            include_revoked=True,
+                        )
+                        is None
+                    ):
+                        await team_repository.grant_assignment(
+                            session,
+                            org_id=organization.id,
+                            doctor_id=clinician.id,
+                            specialty="skin",
+                            assigned_by=admin.id,
+                        )
             sample_cases = (
                 (
                     "001",

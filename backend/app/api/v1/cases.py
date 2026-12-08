@@ -29,12 +29,17 @@ from app.schemas.cases import (
     ImageMetadataSummary,
     PatientCreate,
     PatientSummary,
+    PatientTimeline,
     PredictionDetails,
     PredictionSummary,
     ReviewCreate,
     ReviewSummary,
+    VisitNotes,
+    VisitNotesUpdate,
 )
+from app.schemas.clinic_team import SpecialtyVisibility
 from app.services import cases as case_service
+from app.services import clinic_team as clinic_service
 from app.services.auth import AuthenticatedUser
 
 router = APIRouter(tags=["cases"])
@@ -57,6 +62,74 @@ def _case_summary(case: Case) -> CaseSummary:
     )
 
 
+@router.get("/demo/patients", response_model=list[PatientSummary])
+async def list_clinic_demo_patients(
+    request: Request,
+    response: Response,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    user: Annotated[AuthenticatedUser, Depends(require_roles("clinician", "staff"))],
+    settings: Annotated[Settings, Depends(_demo_settings)],
+) -> list[PatientSummary]:
+    response.headers["Cache-Control"] = "private, no-store"
+    return await case_service.list_clinic_demo_patients(session, user=user, request=request)
+
+
+@router.post("/demo/patients", response_model=PatientSummary, status_code=status.HTTP_201_CREATED)
+async def create_clinic_demo_patient(
+    body: DemoPatientCreate,
+    request: Request,
+    response: Response,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    user: Annotated[AuthenticatedUser, Depends(require_roles("clinician", "staff"))],
+    settings: Annotated[Settings, Depends(_demo_settings)],
+) -> PatientSummary:
+    response.headers["Cache-Control"] = "private, no-store"
+    return await case_service.create_named_demo_patient(
+        session, user=user, request=request, specialty=None, submission=body
+    )
+
+
+@router.get("/demo/patients/{patient_id}/timeline", response_model=PatientTimeline)
+async def clinic_patient_timeline(
+    patient_id: UUID,
+    request: Request,
+    response: Response,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    user: Annotated[AuthenticatedUser, Depends(require_roles("clinician", "staff"))],
+    settings: Annotated[Settings, Depends(_demo_settings)],
+) -> PatientTimeline:
+    response.headers["Cache-Control"] = "private, no-store"
+    return await case_service.clinic_patient_timeline(
+        session, user=user, request=request, patient_id=patient_id
+    )
+
+
+@router.get("/demo/specialty-visibility", response_model=SpecialtyVisibility)
+async def get_demo_specialty_visibility(
+    response: Response,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    user: Annotated[AuthenticatedUser, Depends(require_roles("clinician", "staff"))],
+    settings: Annotated[Settings, Depends(_demo_settings)],
+) -> SpecialtyVisibility:
+    response.headers["Cache-Control"] = "private, no-store"
+    return await clinic_service.get_specialty_visibility(session, user=user)
+
+
+@router.put("/demo/specialty-visibility", response_model=SpecialtyVisibility)
+async def save_demo_specialty_visibility(
+    body: SpecialtyVisibility,
+    request: Request,
+    response: Response,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    user: Annotated[AuthenticatedUser, Depends(require_roles("clinician", "staff"))],
+    settings: Annotated[Settings, Depends(_demo_settings)],
+) -> SpecialtyVisibility:
+    response.headers["Cache-Control"] = "private, no-store"
+    return await clinic_service.save_specialty_visibility(
+        session, user=user, request=request, value=body
+    )
+
+
 @router.get("/demo/cases/options", response_model=DemoCaseOptions)
 async def demo_case_options(
     request: Request,
@@ -66,7 +139,7 @@ async def demo_case_options(
     specialty: DemoSpecialty = "skin",
 ) -> DemoCaseOptions:
     return await case_service.demo_case_options(
-        session, user=user, request=request, specialty=specialty
+        session, user=user, request=request, specialty=specialty, settings=settings
     )
 
 
@@ -177,13 +250,14 @@ async def upload_demo_case_photo(
     session: Annotated[AsyncSession, Depends(get_session)],
     user: Annotated[AuthenticatedUser, Depends(require_roles("clinician", "staff"))],
     settings: Annotated[Settings, Depends(_demo_settings)],
+    specialty: DemoSpecialty = "skin",
 ) -> CaseSummary:
-    """Receive one synthetic photo and queue it in the signed-in clinic."""
+    """Save one demo image for the selected specialty in the signed-in clinic."""
     if request.headers.get("content-type", "").partition(";")[0].strip().lower() != (
         "multipart/form-data"
     ):
         raise ApiProblemError(415)
-    max_photo_bytes = case_service.demo_photo_max_bytes()
+    max_photo_bytes = case_service.demo_photo_max_bytes(specialty, settings)
     form_overhead = 16 * 1024
     parser = MultiPartParser(
         request.headers,
@@ -217,6 +291,7 @@ async def upload_demo_case_photo(
         settings=settings,
         submission=submission,
         photo=contents,
+        specialty=specialty,
     )
     return _case_summary(case)
 
@@ -273,19 +348,26 @@ def _case_detail(
     images: list[CaseImage],
     predictions: list[Prediction],
     review: Review | None,
+    can_review: bool,
+    can_edit_visit_notes: bool,
+    *,
+    model_predictions_enabled: bool,
 ) -> CaseDetail:
     return CaseDetail(
         id=case.id,
         patient=case_service.patient_summary(patient),
         module_code=case.module_code,
         status=case.status,  # type: ignore[arg-type]
-        metadata=case.metadata_json,
+        metadata=case_service.case_metadata(case),
         clinical_notes=case.clinical_notes,
         created_by=case.created_by,
         created_at=case.created_at,
         images=[_image_summary(image) for image in images],
         predictions=[_prediction_summary(prediction) for prediction in predictions],
         review=_review_summary(review) if review else None,
+        can_review=can_review,
+        can_edit_visit_notes=can_edit_visit_notes,
+        model_predictions_enabled=model_predictions_enabled,
     )
 
 
@@ -344,16 +426,37 @@ async def list_cases(
 async def get_case(
     case_id: UUID,
     request: Request,
+    response: Response,
     session: Annotated[AsyncSession, Depends(get_session)],
     user: Annotated[AuthenticatedUser, Depends(get_current_user)],
     specialty: DemoSpecialty | None = None,
 ) -> CaseDetail:
     """Read one case and its linked model and review records within the clinic."""
 
+    settings: Settings = request.app.state.settings
+    response.headers["Cache-Control"] = "private, no-store"
     return _case_detail(
         *await case_service.get_case_detail(
             session, user=user, request=request, case_id=case_id, specialty=specialty
-        )
+        ),
+        model_predictions_enabled=settings.demo_models_enabled,
+    )
+
+
+@router.put("/cases/{case_id}/visit-notes", response_model=VisitNotes)
+async def update_visit_notes(
+    case_id: UUID,
+    body: VisitNotesUpdate,
+    request: Request,
+    response: Response,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    user: Annotated[AuthenticatedUser, Depends(require_roles("clinician"))],
+) -> VisitNotes:
+    """Update the visit notes for a case in an assigned specialty."""
+
+    response.headers["Cache-Control"] = "private, no-store"
+    return await case_service.update_visit_notes(
+        session, user=user, request=request, case_id=case_id, change=body
     )
 
 

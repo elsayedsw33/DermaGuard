@@ -151,6 +151,173 @@
         }
       }
     },
+    "/api/v1/demo/patients": {
+      "get": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "List Clinic Demo Patients",
+        "operationId": "list_clinic_demo_patients_api_v1_demo_patients_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PatientSummary"
+                  },
+                  "type": "array",
+                  "title": "Response List Clinic Demo Patients Api V1 Demo Patients Get"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Create Clinic Demo Patient",
+        "operationId": "create_clinic_demo_patient_api_v1_demo_patients_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DemoPatientCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatientSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/demo/patients/{patient_id}/timeline": {
+      "get": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Clinic Patient Timeline",
+        "operationId": "clinic_patient_timeline_api_v1_demo_patients__patient_id__timeline_get",
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Patient Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PatientTimeline"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/demo/specialty-visibility": {
+      "get": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Get Demo Specialty Visibility",
+        "operationId": "get_demo_specialty_visibility_api_v1_demo_specialty_visibility_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpecialtyVisibility"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Save Demo Specialty Visibility",
+        "operationId": "save_demo_specialty_visibility_api_v1_demo_specialty_visibility_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SpecialtyVisibility"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpecialtyVisibility"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/demo/cases/options": {
       "get": {
         "tags": [
@@ -465,12 +632,70 @@
           "cases"
         ],
         "summary": "Upload Demo Case Photo",
-        "description": "Receive one synthetic photo and queue it in the signed-in clinic.",
+        "description": "Save one demo image for the selected specialty in the signed-in clinic.",
         "operationId": "upload_demo_case_photo_api_v1_demo_cases_photo_post",
+        "parameters": [
+          {
+            "name": "specialty",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "skin",
+                "brain_mri",
+                "chest",
+                "dental",
+                "cardiology",
+                "orthopedics",
+                "ophthalmology",
+                "ent",
+                "gastroenterology",
+                "womens_health",
+                "urology",
+                "pediatrics",
+                "endocrinology",
+                "oncology",
+                "emergency",
+                "primary_care"
+              ],
+              "type": "string",
+              "default": "skin",
+              "title": "Specialty"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaseSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
         "requestBody": {
+          "required": true,
           "content": {
             "multipart/form-data": {
               "schema": {
+                "type": "object",
+                "required": [
+                  "submission",
+                  "photo"
+                ],
                 "properties": {
                   "submission": {
                     "type": "string",
@@ -480,24 +705,6 @@
                     "type": "string",
                     "format": "binary"
                   }
-                },
-                "type": "object",
-                "required": [
-                  "submission",
-                  "photo"
-                ]
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "Successful Response",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CaseSummary"
                 }
               }
             }
@@ -720,6 +927,60 @@
         }
       }
     },
+    "/api/v1/cases/{case_id}/visit-notes": {
+      "put": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Update Visit Notes",
+        "description": "Update the visit notes for a case in an assigned specialty.",
+        "operationId": "update_visit_notes_api_v1_cases__case_id__visit_notes_put",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Case Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VisitNotesUpdate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitNotes"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/cases/{case_id}/review": {
       "post": {
         "tags": [
@@ -827,10 +1088,251 @@
           }
         }
       }
+    },
+    "/api/v1/billing/plans": {
+      "get": {
+        "tags": [
+          "billing preview"
+        ],
+        "summary": "Plans",
+        "operationId": "plans_api_v1_billing_plans_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PricingCatalog"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/billing/status": {
+      "get": {
+        "tags": [
+          "billing preview"
+        ],
+        "summary": "Subscription Status",
+        "operationId": "subscription_status_api_v1_billing_status_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingPreview"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clinic/review-admin/access": {
+      "get": {
+        "tags": [
+          "clinic review administration"
+        ],
+        "summary": "Review Admin Access",
+        "operationId": "review_admin_access_api_v1_clinic_review_admin_access_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReviewAdminAccess"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clinic/review-admin/doctors": {
+      "get": {
+        "tags": [
+          "clinic review administration"
+        ],
+        "summary": "Review Admin Doctors",
+        "operationId": "review_admin_doctors_api_v1_clinic_review_admin_doctors_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ClinicDoctor"
+                  },
+                  "type": "array",
+                  "title": "Response Review Admin Doctors Api V1 Clinic Review Admin Doctors Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/clinic/review-admin/doctors/{doctor_id}/specialties/{specialty}": {
+      "put": {
+        "tags": [
+          "clinic review administration"
+        ],
+        "summary": "Update Specialty Assignment",
+        "operationId": "update_specialty_assignment_api_v1_clinic_review_admin_doctors__doctor_id__specialties__specialty__put",
+        "parameters": [
+          {
+            "name": "doctor_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Doctor Id"
+            }
+          },
+          {
+            "name": "specialty",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "enum": [
+                "skin",
+                "brain_mri",
+                "chest",
+                "dental",
+                "cardiology",
+                "orthopedics",
+                "ophthalmology",
+                "ent",
+                "gastroenterology",
+                "womens_health",
+                "urology",
+                "pediatrics",
+                "endocrinology",
+                "oncology",
+                "emergency",
+                "primary_care"
+              ],
+              "type": "string",
+              "title": "Specialty"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignmentChange"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssignmentStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "AssignmentChange": {
+        "properties": {
+          "assigned": {
+            "type": "boolean",
+            "title": "Assigned"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "assigned"
+        ],
+        "title": "AssignmentChange"
+      },
+      "AssignmentStatus": {
+        "properties": {
+          "assigned": {
+            "type": "boolean",
+            "title": "Assigned"
+          }
+        },
+        "type": "object",
+        "required": [
+          "assigned"
+        ],
+        "title": "AssignmentStatus"
+      },
+      "BillingPreview": {
+        "properties": {
+          "access_plan": {
+            "type": "string",
+            "enum": [
+              "free",
+              "paid_demo"
+            ],
+            "title": "Access Plan"
+          },
+          "model_predictions": {
+            "type": "boolean",
+            "title": "Model Predictions"
+          },
+          "photo_limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Limit"
+          },
+          "photos_used": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photos Used"
+          }
+        },
+        "type": "object",
+        "required": [
+          "access_plan",
+          "model_predictions",
+          "photo_limit",
+          "photos_used"
+        ],
+        "title": "BillingPreview"
+      },
       "CaseCreate": {
         "properties": {
           "patient_id": {
@@ -944,6 +1446,18 @@
                 "type": "null"
               }
             ]
+          },
+          "can_review": {
+            "type": "boolean",
+            "title": "Can Review"
+          },
+          "can_edit_visit_notes": {
+            "type": "boolean",
+            "title": "Can Edit Visit Notes"
+          },
+          "model_predictions_enabled": {
+            "type": "boolean",
+            "title": "Model Predictions Enabled"
           }
         },
         "type": "object",
@@ -958,7 +1472,10 @@
           "created_at",
           "images",
           "predictions",
-          "review"
+          "review",
+          "can_review",
+          "can_edit_visit_notes",
+          "model_predictions_enabled"
         ],
         "title": "CaseDetail"
       },
@@ -1065,6 +1582,51 @@
         ],
         "title": "CaseSummary"
       },
+      "ClinicDoctor": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "specialties": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "skin",
+                "brain_mri",
+                "chest",
+                "dental",
+                "cardiology",
+                "orthopedics",
+                "ophthalmology",
+                "ent",
+                "gastroenterology",
+                "womens_health",
+                "urology",
+                "pediatrics",
+                "endocrinology",
+                "oncology",
+                "emergency",
+                "primary_care"
+              ]
+            },
+            "type": "array",
+            "title": "Specialties"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "email",
+          "specialties"
+        ],
+        "title": "ClinicDoctor"
+      },
       "DemoCaseIntake": {
         "properties": {
           "submission_id": {
@@ -1141,6 +1703,32 @@
           "max_photo_bytes": {
             "type": "integer",
             "title": "Max Photo Bytes"
+          },
+          "image_mime_types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Image Mime Types"
+          },
+          "image_required": {
+            "type": "boolean",
+            "title": "Image Required"
+          },
+          "photo_slots_remaining": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Photo Slots Remaining"
+          },
+          "model_predictions_enabled": {
+            "type": "boolean",
+            "title": "Model Predictions Enabled"
           }
         },
         "type": "object",
@@ -1148,7 +1736,11 @@
           "patients",
           "sample_ids",
           "metadata_schema",
-          "max_photo_bytes"
+          "max_photo_bytes",
+          "image_mime_types",
+          "image_required",
+          "photo_slots_remaining",
+          "model_predictions_enabled"
         ],
         "title": "DemoCaseOptions"
       },
@@ -1316,6 +1908,32 @@
       },
       "DemoVisitDetails": {
         "properties": {
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "prescription": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1500,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prescription"
+          },
           "visit_date": {
             "anyOf": [
               {
@@ -1499,6 +2117,73 @@
           "display_label"
         ],
         "title": "PatientSummary"
+      },
+      "PatientTimeline": {
+        "properties": {
+          "patient": {
+            "$ref": "#/components/schemas/PatientSummary"
+          },
+          "visits": {
+            "items": {
+              "$ref": "#/components/schemas/PatientVisit"
+            },
+            "type": "array",
+            "title": "Visits"
+          }
+        },
+        "type": "object",
+        "required": [
+          "patient",
+          "visits"
+        ],
+        "title": "PatientTimeline"
+      },
+      "PatientVisit": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "module_code": {
+            "type": "string",
+            "title": "Module Code"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "processing",
+              "awaiting_review",
+              "reviewed",
+              "archived"
+            ],
+            "title": "Status"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "visit": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DemoVisitDetails"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "module_code",
+          "status",
+          "created_at"
+        ],
+        "title": "PatientVisit"
       },
       "PredictionDetails": {
         "properties": {
@@ -1703,11 +2388,132 @@
         ],
         "title": "PredictionSummary"
       },
+      "PricingCatalog": {
+        "properties": {
+          "free_photo_limit": {
+            "type": "integer",
+            "title": "Free Photo Limit"
+          },
+          "plans": {
+            "items": {
+              "$ref": "#/components/schemas/PricingPlan"
+            },
+            "type": "array",
+            "title": "Plans"
+          }
+        },
+        "type": "object",
+        "required": [
+          "free_photo_limit",
+          "plans"
+        ],
+        "title": "PricingCatalog"
+      },
+      "PricingPlan": {
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "free",
+              "starter",
+              "clinic",
+              "hospital",
+              "enterprise"
+            ],
+            "title": "Code"
+          },
+          "monthly_piastres": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Monthly Piastres"
+          },
+          "yearly_piastres": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Yearly Piastres"
+          },
+          "users": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Users"
+          },
+          "analyses_per_month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Analyses Per Month"
+          },
+          "storage_gb": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Storage Gb"
+          },
+          "model_predictions": {
+            "type": "boolean",
+            "title": "Model Predictions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "code",
+          "model_predictions"
+        ],
+        "title": "PricingPlan"
+      },
+      "ReviewAdminAccess": {
+        "properties": {
+          "allowed": {
+            "type": "boolean",
+            "title": "Allowed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "allowed"
+        ],
+        "title": "ReviewAdminAccess"
+      },
       "ReviewCreate": {
         "properties": {
           "prediction_id": {
-            "type": "string",
-            "format": "uuid",
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Prediction Id"
           },
           "decision": {
@@ -1715,7 +2521,9 @@
             "enum": [
               "confirm",
               "override",
-              "inconclusive"
+              "inconclusive",
+              "accept",
+              "decline"
             ],
             "title": "Decision"
           },
@@ -1758,7 +2566,6 @@
         },
         "type": "object",
         "required": [
-          "prediction_id",
           "decision"
         ],
         "title": "ReviewCreate"
@@ -1792,7 +2599,9 @@
             "enum": [
               "confirm",
               "override",
-              "inconclusive"
+              "inconclusive",
+              "accept",
+              "decline"
             ],
             "title": "Decision"
           },
@@ -1847,6 +2656,42 @@
           "reviewed_at"
         ],
         "title": "ReviewSummary"
+      },
+      "SpecialtyVisibility": {
+        "properties": {
+          "hidden_specialties": {
+            "items": {
+              "type": "string",
+              "enum": [
+                "skin",
+                "brain_mri",
+                "chest",
+                "dental",
+                "cardiology",
+                "orthopedics",
+                "ophthalmology",
+                "ent",
+                "gastroenterology",
+                "womens_health",
+                "urology",
+                "pediatrics",
+                "endocrinology",
+                "oncology",
+                "emergency",
+                "primary_care"
+              ]
+            },
+            "type": "array",
+            "maxItems": 16,
+            "title": "Hidden Specialties"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "hidden_specialties"
+        ],
+        "title": "SpecialtyVisibility"
       },
       "SystemStatus": {
         "properties": {
@@ -1979,6 +2824,56 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VisitNotes": {
+        "properties": {
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Summary"
+          },
+          "prescription": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1500,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prescription"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "VisitNotes"
+      },
+      "VisitNotesUpdate": {
+        "properties": {
+          "previous": {
+            "$ref": "#/components/schemas/VisitNotes"
+          },
+          "notes": {
+            "$ref": "#/components/schemas/VisitNotes"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "previous",
+          "notes"
+        ],
+        "title": "VisitNotesUpdate"
       }
     }
   }

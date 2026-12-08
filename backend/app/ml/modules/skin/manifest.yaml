@@ -8,6 +8,7 @@ modality: photo
 input:
   type: rgb_image
   formats: [jpeg, png, webp]
+  required_for_paid_demo: true
   minimum_dimensions: [224, 224]
   maximum_size_mb: 10
   maximum_pixels: 40000000
@@ -15,6 +16,13 @@ input:
   color_order: RGB
   scaling: float32_0_255
 models:
+  disease:
+    file: new_skin.2.keras
+    sha256: 1cd3d1a741cbd01cae10ef6871c7413e78fe518125c4160d69e6f8378df2d8d8
+    version: skin-disease-v2-1cd3d1a741cb
+    input_dimensions: [512, 512]
+    classes: [infectious, eczema, acne, pigmentation, benign, malignant]
+    next_stage_class: malignant
   malignancy:
     file: benign_&_malignant_model.keras
     sha256: 58eaa30eea97d4b25014a304a288ab32dcaeb153458507114217e01b8e2d20fd
@@ -25,8 +33,12 @@ models:
     sha256: a71aedac0c1b729aaaaaf2c68b916171f4fffee3a4f37581b2b590194aaf2d6f
     version: skin-type-a71aedac0c1b
     classes: [akiec, bcc, bkl, df, mel, nv, scc, vasc]
+prediction_profiles:
+  default: [malignancy, lesion_type]
+  disease_first: [disease, malignancy, lesion_type]
 uncertainty_threshold: 0.60
 high_risk_classes: [mel, bcc, scc]
 alert_probability_threshold: 0.25
 alert_top_k: 2
 queue: skin_cpu
+demo_metadata_fields: [age, sex, lesion_size_mm]

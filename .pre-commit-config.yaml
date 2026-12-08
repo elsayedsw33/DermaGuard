@@ -15,12 +15,15 @@ repos:
         types: [python]
       - id: eslint
         name: eslint
-        entry: npx --no-install eslint
+        entry: npm --prefix frontend run lint
         language: system
+        files: ^frontend/
         types_or: [javascript, jsx, ts, tsx]
+        pass_filenames: false
       - id: prettier
         name: prettier
-        entry: npx --no-install prettier --check --ignore-unknown
+        entry: npm --prefix frontend run format:check
         language: system
-        types: [file]
+        files: ^frontend/
+        pass_filenames: false
 

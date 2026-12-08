@@ -4,7 +4,7 @@ import { Link } from "react-router-dom";
 import type { DemoSpecialty } from "../../api/demo";
 
 const icons = {
-  skin: "M2.5 8c3-3 6 3 9.5 0s6.5-3 9.5 0M2.5 12.5c3-3 6 3 9.5 0s6.5-3 9.5 0M2.5 17c3-3 6 3 9.5 0s6.5-3 9.5 0",
+  skin: "M10 13H5a3 3 0 0 0-3 3v3a3 3 0 0 0 3 3h9a3 3 0 0 0 3-3v-3m-10 2h.01m3.5 0h.01m3.5 0h.01M20 8a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0Zm-1.6 3.9 4 4M12.5 6.4a2.6 2.6 0 0 1 3.7-.7",
   brain_mri:
     "M12 5c-2-4-7-2-7 2-3 1-3 5-1 7-1 4 4 6 6 4l2-2m0-11c2-4 7-2 7 2 3 1 3 5 1 7 1 4-4 6-6 4l-2-2m0-11v11m-7-2c1-2 3-3 5-2m9 2c-1-2-3-3-5-2M7 7l1 2m9-2-1 2",
   chest:
@@ -43,40 +43,71 @@ export function specialtyPath(specialty: DemoSpecialty) {
   return specialty === "skin" ? "/cases" : `/cases/${specialty}`;
 }
 
-export function SpecialtyChooser() {
+function SpecialtyIcon({ specialty }: { specialty: DemoSpecialty }) {
+  return (
+    <svg
+      aria-hidden="true"
+      className="specialty-icon"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.65"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={icons[specialty]} />
+    </svg>
+  );
+}
+
+function SpecialtyArrow() {
+  return (
+    <svg
+      aria-hidden="true"
+      className="specialty-arrow"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M4 12h15m-6-6 6 6-6 6" />
+    </svg>
+  );
+}
+
+export const specialties = Object.keys(icons) as DemoSpecialty[];
+
+export function SpecialtyChooser({ hidden }: { hidden: DemoSpecialty[] }) {
   const { t } = useTranslation();
+  const visible = specialties.filter(
+    (specialty) => !hidden.includes(specialty),
+  );
   return (
     <section className="specialty-chooser" aria-labelledby="specialty-title">
-      <h1 id="specialty-title">{t("demo.specialties.title")}</h1>
-      <ul className="specialty-grid">
-        {(Object.keys(icons) as DemoSpecialty[]).map((specialty) => (
+      <header className="specialty-chooser-heading">
+        <h1 id="specialty-title">{t("demo.specialties.title")}</h1>
+      </header>
+      {visible.length === 0 && <p>{t("demo.visibility.empty")}</p>}
+      <ul
+        className="specialty-grid"
+        aria-labelledby="specialty-title"
+        hidden={visible.length === 0}
+      >
+        {visible.map((specialty) => (
           <li key={specialty}>
             <Link className="specialty-tile" to={specialtyPath(specialty)}>
-              <svg
-                aria-hidden="true"
-                className="specialty-icon"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.65"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d={icons[specialty]} />
-              </svg>
-              <span className="specialty-label">
+              <span className="specialty-icon-box">
+                <SpecialtyIcon specialty={specialty} />
+              </span>
+              <span className="specialty-tile-label">
                 <strong>{t(`demo.specialties.names.${specialty}`)}</strong>
-                <span>
-                  {t(
-                    specialty === "skin"
-                      ? "demo.specialties.prediction"
-                      : "demo.specialties.records",
-                  )}
-                </span>
+                {specialty === "skin" && (
+                  <small>{t("demo.specialties.prediction")}</small>
+                )}
               </span>
-              <span className="specialty-arrow" aria-hidden="true">
-                →
-              </span>
+              <SpecialtyArrow />
             </Link>
           </li>
         ))}

@@ -17,7 +17,9 @@ from app.core.config import get_settings
 def get_engine() -> AsyncEngine:
     """Return one async engine per worker process."""
 
-    return create_async_engine(get_settings().database_url, pool_pre_ping=True)
+    return create_async_engine(
+        get_settings().database_url, pool_pre_ping=True, hide_parameters=True
+    )
 
 
 @lru_cache(maxsize=1)

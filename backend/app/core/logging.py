@@ -33,5 +33,7 @@ def configure_logging(level: str) -> None:
     root_logger.handlers.clear()
     root_logger.addHandler(handler)
     root_logger.setLevel(level)
+    for logger_name in ("boto3", "botocore", "s3transfer", "urllib3"):
+        logging.getLogger(logger_name).setLevel(logging.WARNING)
     for logger_name in ("httpx", "httpx2", "uvicorn.access"):
         logging.getLogger(logger_name).disabled = True

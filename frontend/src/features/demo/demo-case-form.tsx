@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
@@ -8,7 +8,15 @@ import type {
   DemoCaseInput,
   DemoCaseSubmission,
   DemoMetadataField,
+  DemoPatientCreate,
+  DemoSpecialty,
+  PatientSummary,
 } from "../../api/demo";
+import {
+  DemoPatientForm,
+  patientName,
+  patientReference,
+} from "./demo-patients";
 
 type CaseForm = {
   patient: string;
@@ -17,6 +25,8 @@ type CaseForm = {
   photo?: FileList;
   visitDate: string;
   examiningDoctor: string;
+  visitSummary: string;
+  prescription: string;
 };
 
 const blankForm: CaseForm = {
@@ -25,6 +35,8 @@ const blankForm: CaseForm = {
   metadata: {},
   visitDate: "",
   examiningDoctor: "",
+  visitSummary: "",
+  prescription: "",
 };
 
 function fieldSchema(field: DemoMetadataField) {
@@ -38,43 +50,84 @@ function fieldSchema(field: DemoMetadataField) {
 
 export function DemoCaseForm({
   options,
+  specialty,
+  initialPatient,
   pending,
   onSave,
+  addingPatientPending,
+  onAddPatient,
 }: {
   options: DemoCaseOptions;
+  specialty: DemoSpecialty;
+  initialPatient?: string;
   pending: boolean;
   onSave: (submission: DemoCaseInput) => Promise<boolean>;
+  addingPatientPending: boolean;
+  onAddPatient: (patient: DemoPatientCreate) => Promise<PatientSummary>;
 }) {
-  const { t } = useTranslation();
-  const form = useForm<CaseForm>({ defaultValues: blankForm });
+  const { t, i18n } = useTranslation();
+  const form = useForm<CaseForm>({
+    defaultValues: { ...blankForm, patient: initialPatient ?? "" },
+  });
+  const [addingPatient, setAddingPatient] = useState(false);
+  const patientId = useWatch({ control: form.control, name: "patient" });
   const uploadSelected =
     useWatch({ control: form.control, name: "sample" }) === "upload";
-  const photoEnabled = options.max_photo_bytes > 0;
+  const photoEnabled =
+    options.max_photo_bytes > 0 && options.photo_slots_remaining !== 0;
+  const photoRequired = options.image_required;
+  const isMri = specialty === "brain_mri";
+  const sampleRegistration = form.register("sample", {
+    required: photoRequired && t("demo.chooseSample"),
+    shouldUnregister: true,
+  });
   const attempt = useRef<{
     signature: string;
     photo?: File;
     id: string;
   } | null>(null);
   const fields = Object.entries(options.metadata_schema.properties);
+  const nameCounts = new Map<string, number>();
+  for (const patient of options.patients) {
+    const key = patientName(patient).toLowerCase();
+    nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1);
+  }
+
+  function closePatientForm() {
+    setAddingPatient(false);
+    form.setFocus("patient");
+  }
+
+  async function addPatient(input: DemoPatientCreate) {
+    const patient = await onAddPatient(input);
+    form.setValue("patient", patient.id, {
+      shouldValidate: true,
+      shouldDirty: true,
+    });
+    closePatientForm();
+    return patient;
+  }
 
   async function submit(values: CaseForm) {
-    const sampleId = options.sample_ids.find((id) => id === values.sample);
-    const photo = values.sample === "upload" ? values.photo?.[0] : undefined;
-    if (photoEnabled && !photo && !sampleId) return;
+    const choice = photoEnabled ? values.sample : undefined;
+    const sampleId = options.sample_ids.find((id) => id === choice);
+    const photo = choice === "upload" ? values.photo?.[0] : undefined;
+    if (photoRequired && !photo && !sampleId) return;
     const metadata: NonNullable<DemoCaseSubmission["metadata"]> = {};
     for (const [name, field] of fields) {
       const value = values.metadata[name];
       if (value)
         metadata[name] = field.type === "string" ? value : Number(value);
     }
-    const doctor = values.examiningDoctor.trim();
-    const visit =
-      values.visitDate || doctor
-        ? {
-            visit_date: values.visitDate || undefined,
-            examining_doctor: doctor || undefined,
-          }
-        : undefined;
+    const visitDetails = {
+      visit_date: values.visitDate || undefined,
+      examining_doctor: values.examiningDoctor.trim() || undefined,
+      summary: values.visitSummary.trim() || undefined,
+      prescription: values.prescription.trim() || undefined,
+    };
+    const visit = Object.values(visitDetails).some(Boolean)
+      ? visitDetails
+      : undefined;
     const input = {
       patient_id: values.patient,
       sample_id: sampleId,
@@ -101,66 +154,93 @@ export function DemoCaseForm({
         );
     if (saved) {
       attempt.current = null;
-      form.reset(blankForm);
+      form.reset({ ...blankForm, patient: initialPatient ?? "" });
     }
   }
 
-  return (
+  const caseForm = (
     <form className="demo-form" onSubmit={form.handleSubmit(submit)} noValidate>
-      <fieldset className="demo-fields" disabled={pending}>
+      <fieldset
+        className="demo-fields"
+        disabled={pending || addingPatientPending}
+      >
         <legend className="visually-hidden">{t("demo.newCase")}</legend>
         <div className="demo-field">
-          <label htmlFor="demo-patient-name">{t("demo.patient")}</label>
+          <div className="demo-patient-field-heading">
+            <label htmlFor="demo-patient-name">{t("demo.patient")}</label>
+            {!addingPatient && (
+              <button
+                className="quiet-button"
+                type="button"
+                onClick={() => setAddingPatient(true)}
+              >
+                {t("demo.specialties.addPatient")}
+              </button>
+            )}
+          </div>
           <select
             id="demo-patient-name"
-            {...form.register("patient", { required: t("demo.choosePatient") })}
+            value={patientId}
+            {...form.register("patient", {
+              required: t("demo.choosePatient"),
+            })}
             aria-describedby="demo-patient-hint"
             aria-invalid={Boolean(form.formState.errors.patient)}
             required
           >
             <option value="">{t("demo.choosePatient")}</option>
             {options.patients.map((patient) => {
-              const name = patient.display_name ?? patient.display_label;
-              const duplicate = options.patients.some(
-                (other) =>
-                  other.id !== patient.id &&
-                  (other.display_name ?? other.display_label).toLowerCase() ===
-                    name.toLowerCase(),
-              );
+              const name = patientName(patient);
+              const duplicate = (nameCounts.get(name.toLowerCase()) ?? 0) > 1;
               return (
                 <option key={patient.id} value={patient.id}>
                   {duplicate
-                    ? `${name} (${patient.display_label.slice(-6)})`
+                    ? t("demo.directory.nameAndReference", {
+                        name,
+                        reference: patientReference(patient),
+                      })
                     : name}
                 </option>
               );
             })}
           </select>
           <p className="small-note" id="demo-patient-hint">
-            {t("demo.patientHint")}
+            {t(
+              options.patients.length ? "demo.patientHint" : "demo.noPatients",
+            )}
           </p>
           {form.formState.errors.patient && (
             <span role="alert">{form.formState.errors.patient.message}</span>
           )}
         </div>
 
+        {options.photo_slots_remaining != null && (
+          <p className="demo-context small-note">
+            {options.photo_slots_remaining === 0
+              ? t("demo.billing.noMorePhotos")
+              : t("demo.billing.photosRemaining", {
+                  count: options.photo_slots_remaining,
+                  number: new Intl.NumberFormat(i18n.resolvedLanguage).format(
+                    options.photo_slots_remaining,
+                  ),
+                })}
+          </p>
+        )}
         {photoEnabled && (
           <fieldset
             className="demo-samples"
             aria-invalid={Boolean(form.formState.errors.sample)}
           >
-            <legend>{t("demo.chooseSample")}</legend>
+            <legend>{t(isMri ? "demo.mri.image" : "demo.chooseSample")}</legend>
             <div className="demo-sample-options">
               <label className="demo-sample">
                 <input
                   type="radio"
                   value="upload"
-                  {...form.register("sample", {
-                    required: t("demo.chooseSample"),
-                  })}
-                  required
+                  {...sampleRegistration}
+                  required={photoRequired}
                 />
-                <span>{t("demo.uploadPhoto")}</span>
+                <span>{t(isMri ? "demo.mri.upload" : "demo.uploadPhoto")}</span>
               </label>
               {options.sample_ids.map((id) => (
                 <label key={id} className="demo-sample">
@@ -173,22 +253,32 @@ export function DemoCaseForm({
                   <input
                     type="radio"
                     value={id}
-                    {...form.register("sample", {
-                      required: t("demo.chooseSample"),
-                    })}
-                    required
+                    {...sampleRegistration}
+                    required={photoRequired}
                   />
                   <span>{t("demo.sample", { number: id })}</span>
                 </label>
               ))}
+              {!photoRequired && (
+                <label className="demo-sample">
+                  <input
+                    type="radio"
+                    value="skip-photo"
+                    {...sampleRegistration}
+                  />
+                  <span>
+                    {t(isMri ? "demo.mri.skip" : "demo.billing.noPhoto")}
+                  </span>
+                </label>
+              )}
             </div>
             {uploadSelected && (
               <div className="demo-feedback">
                 <label className="demo-field">
-                  <span>{t("demo.photoFile")}</span>
+                  <span>{t(isMri ? "demo.mri.file" : "demo.photoFile")}</span>
                   <input
                     type="file"
-                    accept="image/jpeg,image/png,image/webp"
+                    accept={options.image_mime_types.join(",")}
                     aria-describedby="demo-photo-hint"
                     aria-invalid={Boolean(form.formState.errors.photo)}
                     {...form.register("photo", {
@@ -205,7 +295,7 @@ export function DemoCaseForm({
                   />
                 </label>
                 <p className="small-note" id="demo-photo-hint">
-                  {t("demo.photoHint")}
+                  {t(isMri ? "demo.mri.hint" : "demo.photoHint")}
                 </p>
                 {form.formState.errors.photo && (
                   <p role="alert">{form.formState.errors.photo.message}</p>
@@ -232,6 +322,24 @@ export function DemoCaseForm({
                 type="text"
                 maxLength={100}
                 {...form.register("examiningDoctor")}
+              />
+            </label>
+            <label className="demo-field demo-visit-note-field">
+              <span>{t("demo.visit.summary")}</span>
+              <textarea
+                dir="auto"
+                rows={3}
+                maxLength={1000}
+                {...form.register("visitSummary")}
+              />
+            </label>
+            <label className="demo-field demo-visit-note-field">
+              <span>{t("demo.visit.prescription")}</span>
+              <textarea
+                dir="auto"
+                rows={3}
+                maxLength={1500}
+                {...form.register("prescription")}
               />
             </label>
           </div>
@@ -301,10 +409,29 @@ export function DemoCaseForm({
           </fieldset>
         )}
 
-        <button type="submit" className="primary-button demo-submit">
+        <button
+          type="submit"
+          className="primary-button demo-submit"
+          disabled={addingPatient}
+        >
           {t(pending ? "demo.saving" : "demo.save")}
         </button>
       </fieldset>
     </form>
+  );
+
+  return (
+    <>
+      {addingPatient && (
+        <div className="demo-inline-patient">
+          <DemoPatientForm
+            pending={addingPatientPending}
+            onAdd={addPatient}
+            onCancel={closePatientForm}
+          />
+        </div>
+      )}
+      {caseForm}
+    </>
   );
 }

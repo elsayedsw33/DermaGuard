@@ -30,10 +30,18 @@ class Settings(BaseSettings):
     refresh_token_days: int = 7
     demo_org_name: str = "DermaGuard Demo Clinic"
     demo_org_slug: str = "demo-clinic"
+    demo_prediction_profile: Literal["default", "disease_first"] = "default"
+    demo_mri_enabled: bool = False
+    demo_access_plan: Literal["free", "paid_demo"] = "free"
+    demo_free_photo_limit: int = Field(default=3, ge=0)
     demo_clinician_email: str = "clinician@demo.dermaguard.local"
     demo_clinician_password: str = ""
     demo_staff_email: str = "staff@demo.dermaguard.local"
     demo_staff_password: str = ""
+    demo_clinic_admin_email: str = "admin@demo.dermaguard.local"
+    demo_clinic_admin_password: str = ""
+    demo_second_clinician_email: str = "clinician2@demo.dermaguard.local"
+    demo_second_clinician_password: str = ""
     auth_ip_limit: int = 20
     auth_ip_window_minutes: int = 15
     secure_cookies: bool | None = None
@@ -43,6 +51,7 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         case_sensitive=False,
         extra="ignore",
+        hide_input_in_errors=True,
     )
 
     @model_validator(mode="after")
@@ -54,6 +63,12 @@ class Settings(BaseSettings):
         if self.auth_ip_limit < 1 or self.auth_ip_window_minutes < 1:
             raise ValueError("Auth rate limits must be positive.")
         if self.app_env in {"staging", "production"}:
+            if self.demo_access_plan != "free":
+                raise ValueError("Paid demo access requires development or test.")
+            if self.demo_prediction_profile != "default":
+                raise ValueError("Demo prediction profiles require development or test.")
+            if self.demo_mri_enabled:
+                raise ValueError("The demo MRI module requires development or test.")
             if (
                 len(self.secret_key) < 32
                 or self.secret_key == "development-only-change-this-secret"
@@ -68,6 +83,18 @@ class Settings(BaseSettings):
             if not self.s3_endpoint.startswith("https://"):
                 raise ValueError("S3_ENDPOINT must use HTTPS outside local development.")
         return self
+
+    @property
+    def demo_models_enabled(self) -> bool:
+        return self.demo_access_plan == "paid_demo"
+
+    @property
+    def demo_image_modules(self) -> tuple[str, ...]:
+        return ("skin", "brain_mri") if self.demo_mri_enabled else ("skin",)
+
+    @property
+    def demo_photo_limit(self) -> int | None:
+        return None if self.demo_models_enabled else self.demo_free_photo_limit
 
     @property
     def auth_cookies_secure(self) -> bool:

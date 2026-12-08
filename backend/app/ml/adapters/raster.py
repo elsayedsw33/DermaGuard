@@ -1,4 +1,4 @@
-"""Validate, orient, and strip metadata from skin photo uploads."""
+"""Validate, orient, and strip metadata from raster image uploads."""
 
 from __future__ import annotations
 
@@ -13,12 +13,12 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 
 
 class ImageValidationError(ValueError):
-    """Raised when image bytes do not meet the skin module's intake policy."""
+    """Raised when image bytes do not meet the module's intake policy."""
 
 
 @dataclass(frozen=True, slots=True)
-class SanitizedSkinImage:
-    """Metadata and sanitized bytes for one private skin image object."""
+class SanitizedImage:
+    """Metadata and sanitized bytes for one private image object."""
 
     storage_key: str
     contents: bytes
@@ -43,13 +43,11 @@ def maximum_image_bytes(input_config: Mapping[str, object]) -> int:
         or not isinstance(max_size_mb, (int, float))
         or max_size_mb <= 0
     ):
-        raise RuntimeError("Skin image intake configuration is invalid.")
+        raise RuntimeError("Image intake configuration is invalid.")
     return int(max_size_mb * 1024 * 1024)
 
 
-def sanitize_skin_image(
-    contents: bytes, *, input_config: Mapping[str, object]
-) -> SanitizedSkinImage:
+def sanitize_image(contents: bytes, *, input_config: Mapping[str, object]) -> SanitizedImage:
     """Validate by decoded format, apply orientation, remove metadata, and re-encode."""
 
     max_bytes = maximum_image_bytes(input_config)
@@ -66,7 +64,7 @@ def sanitize_skin_image(
         or not isinstance(configured_formats, list)
         or not all(isinstance(value, str) for value in configured_formats)
     ):
-        raise RuntimeError("Skin image intake configuration is invalid.")
+        raise RuntimeError("Image intake configuration is invalid.")
     allowed_formats = {value.upper() for value in configured_formats}
     if not contents or len(contents) > max_bytes:
         raise ImageValidationError("Image is empty or exceeds the module size limit.")
@@ -78,7 +76,7 @@ def sanitize_skin_image(
                 image_format = probe.format
                 probe.verify()
             if image_format not in _OUTPUT_FORMATS or image_format not in allowed_formats:
-                raise ImageValidationError("Image format is not supported by the skin module.")
+                raise ImageValidationError("Image format is not supported by this module.")
             with Image.open(BytesIO(contents)) as source:
                 width, height = source.size
                 min_width, min_height = minimum_dimensions
@@ -89,10 +87,14 @@ def sanitize_skin_image(
                 if getattr(source, "n_frames", 1) != 1:
                     raise ImageValidationError("Animated images are not supported.")
                 if "A" in source.getbands() or "transparency" in source.info:
-                    raise ImageValidationError("Images with transparency are not supported.")
+                    if input_config.get("allow_opaque_alpha") is not True or (
+                        source.convert("RGBA").getchannel("A").getextrema() != (255, 255)
+                    ):
+                        raise ImageValidationError("Images with transparency are not supported.")
                 source.load()
                 oriented = ImageOps.exif_transpose(source)
                 rgb_image = oriented.convert("RGB")
+                rgb_image.info.clear()
                 output_format, extension, mime = _OUTPUT_FORMATS[image_format]
                 output = BytesIO()
                 if output_format == "JPEG":
@@ -116,7 +118,7 @@ def sanitize_skin_image(
     ) as exc:
         raise ImageValidationError("Image bytes are invalid or unsafe to decode.") from exc
 
-    return SanitizedSkinImage(
+    return SanitizedImage(
         storage_key=f"{secrets.token_hex(32)}{extension}",
         contents=sanitized,
         sha256=sha256(sanitized).hexdigest(),

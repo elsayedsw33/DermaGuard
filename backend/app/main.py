@@ -9,7 +9,9 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.v1.auth import router as auth_router
+from app.api.v1.billing_preview import router as billing_preview_router
 from app.api.v1.cases import router as cases_router
+from app.api.v1.clinic_team import router as clinic_team_router
 from app.api.v1.system import router as system_router
 from app.core.config import Settings, get_settings
 from app.core.errors import ApiProblemError, problem_response
@@ -50,6 +52,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.include_router(system_router)
     application.include_router(auth_router, prefix="/api/v1/auth")
     application.include_router(cases_router, prefix="/api/v1")
+    application.include_router(billing_preview_router, prefix="/api/v1/billing")
+    application.include_router(clinic_team_router, prefix="/api/v1/clinic/review-admin")
 
     @application.exception_handler(RequestValidationError)
     async def request_validation_error_handler(
@@ -59,7 +63,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @application.exception_handler(ApiProblemError)
     async def domain_error_handler(request: Request, exc: ApiProblemError) -> JSONResponse:
-        return problem_response(request, exc.status_code)
+        return problem_response(request, exc.status_code, problem_type=exc.problem_type)
 
     @application.exception_handler(StarletteHTTPException)
     async def http_error_handler(request: Request, exc: StarletteHTTPException) -> JSONResponse:

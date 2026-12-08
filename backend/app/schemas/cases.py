@@ -18,7 +18,7 @@ from pydantic import (
 
 CaseStatus = Literal["draft", "processing", "awaiting_review", "reviewed", "archived"]
 PredictionStatus = Literal["queued", "processing", "completed", "failed"]
-ReviewDecision = Literal["confirm", "override", "inconclusive"]
+ReviewDecision = Literal["confirm", "override", "inconclusive", "accept", "decline"]
 DemoSampleId = Literal["01", "02"]
 DemoSpecialty = Literal[
     "skin",
@@ -96,11 +96,36 @@ class CaseHistoryEntry(BaseModel):
     created_at: UtcDatetime
 
 
-class DemoVisitDetails(BaseModel):
+class VisitNotes(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
+    summary: str | None = Field(default=None, min_length=1, max_length=1000)
+    prescription: str | None = Field(default=None, min_length=1, max_length=1500)
+
+
+class DemoVisitDetails(VisitNotes):
     visit_date: date | None = None
     examining_doctor: str | None = Field(default=None, min_length=1, max_length=100)
+
+
+class VisitNotesUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    previous: VisitNotes
+    notes: VisitNotes
+
+
+class PatientVisit(BaseModel):
+    id: UUID
+    module_code: str
+    status: CaseStatus
+    created_at: UtcDatetime
+    visit: DemoVisitDetails | None = None
+
+
+class PatientTimeline(BaseModel):
+    patient: PatientSummary
+    visits: list[PatientVisit]
 
 
 class DemoCaseIntake(BaseModel):
@@ -139,6 +164,10 @@ class DemoCaseOptions(BaseModel):
     sample_ids: list[DemoSampleId]
     metadata_schema: DemoMetadataSchema
     max_photo_bytes: int
+    image_mime_types: list[str]
+    image_required: bool
+    photo_slots_remaining: int | None
+    model_predictions_enabled: bool
 
 
 class ImageMetadataSummary(BaseModel):
@@ -185,7 +214,7 @@ class PredictionSummary(BaseModel):
 
 
 class ReviewCreate(BaseModel):
-    prediction_id: UUID
+    prediction_id: UUID | None = None
     decision: ReviewDecision
     final_diagnosis: str | None = Field(default=None, max_length=160)
     comments: str | None = Field(default=None, max_length=4000)
@@ -193,6 +222,8 @@ class ReviewCreate(BaseModel):
 
     @model_validator(mode="after")
     def require_override_diagnosis(self) -> "ReviewCreate":
+        if self.prediction_id is None and self.decision not in {"accept", "decline"}:
+            raise ValueError("An AI review requires a prediction.")
         if self.decision == "override" and not (self.final_diagnosis or "").strip():
             raise ValueError("An override requires a final diagnosis.")
         return self
@@ -221,3 +252,6 @@ class CaseDetail(BaseModel):
     images: list[ImageMetadataSummary]
     predictions: list[PredictionSummary]
     review: ReviewSummary | None
+    can_review: bool
+    can_edit_visit_notes: bool
+    model_predictions_enabled: bool

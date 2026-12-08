@@ -1,64 +1,15 @@
 {
   "ui": {
     "app": "DermaGuard",
-    "gallery": "Designs",
-    "heading": "Choose your workspace.",
-    "intro": "Ten ways to explore the same synthetic case records.",
-    "saved": "Open saved design",
-    "use": "Use this design",
-    "chosen": "Saved design",
-    "clearDesign": "Clear saved design",
-    "synthetic": "Synthetic preview",
     "preview": "Synthetic examples only.",
     "search": "Search cases",
     "status": "Status",
     "all": "All statuses",
-    "awaiting_review": "Awaiting review",
-    "processing": "Processing",
-    "reviewed": "Reviewed",
-    "id": "Case reference",
-    "name": "Case name",
-    "date": "Created",
-    "cases": "Cases",
-    "open": "Open case",
-    "openCaseByReference": "Open case {{reference}}",
-    "noMatches": "No matching cases.",
-    "clear": "Clear search",
-    "sample": "Synthetic case {{number}}",
-    "imageAlt": "Synthetic sample image for case {{number}}",
-    "record": "Case record",
-    "recent": "Recent cases",
-    "module": "Module",
-    "skin": "Skin",
-    "sampleImage": "Synthetic sample",
     "disclaimer": "AI suggestion — requires clinician confirmation.",
-    "close": "Close",
-    "next": "Continue",
-    "back": "Back",
-    "finish": "Finish walkthrough",
-    "choose": "Choose a case",
-    "inspect": "Inspect the record",
-    "complete": "Walkthrough complete",
-    "again": "Start again",
-    "walkthroughDone": "You opened {{caseName}}.",
-    "readOnly": "This design preview uses synthetic records and illustrative statuses.",
-    "newest": "Newest first",
-    "oldest": "Oldest first",
-    "sort": "Sort",
-    "total": "Total cases",
-    "byDay": "Cases by date",
-    "fit": "Fit image",
-    "zoomIn": "Zoom in",
-    "zoomOut": "Zoom out",
-    "inspector": "Case inspector",
-    "emptyLane": "No cases in this lane.",
-    "featured": "Featured case",
     "switchArabic": "Switch to Arabic",
     "switchEnglish": "Switch to English",
     "unknown": "This page could not be found.",
-    "skip": "Skip to content",
-    "fileIndex": "File index",
-    "recordCount": "Cases shown · {{total}}"
+    "skip": "Skip to content"
   },
   "demo": {
     "workspace": "Clinic workspace",
@@ -71,6 +22,22 @@
     "invalidPassword": "Enter the demo account password.",
     "invalidLogin": "The email or password was incorrect.",
     "expired": "Your session expired. Sign in again.",
+    "register": {
+      "title": "Create your clinic account",
+      "signUp": "Sign up",
+      "preview": "Sign-up preview. Use a demo account to open the workspace.",
+      "clinicName": "Clinic name",
+      "ownerName": "Account owner’s name",
+      "exampleClinic": "Example Clinic",
+      "exampleOwner": "Alex Example",
+      "workEmail": "Work email",
+      "passwordHint": "Use at least 10 characters.",
+      "confirmPassword": "Confirm password",
+      "terms": "I agree to the terms of service.",
+      "createAccount": "Create account",
+      "haveAccount": "Already have an account?",
+      "newClinic": "New clinic?"
+    },
     "newCase": "New case",
     "savedCases": "Saved cases",
     "patient": "Patient name",
@@ -91,6 +58,15 @@
       "title": "Visit details",
       "date": "Visit date",
       "doctor": "Examining doctor",
+      "summary": "Visit summary",
+      "prescription": "Doctor’s prescription",
+      "notes": "Visit notes",
+      "edit": "Edit visit notes",
+      "cancelEdit": "Cancel editing",
+      "save": "Save visit notes",
+      "saving": "Saving visit notes…",
+      "saved": "Visit notes saved.",
+      "conflict": "These notes changed while you were editing. Cancel and reopen the editor to see the latest notes.",
       "hint": "Optional details for this visit. Use fictional information in the demo."
     },
     "optional": "Optional",
@@ -107,18 +83,19 @@
       "all": "All specialties",
       "workspace": "{{name}} workspace",
       "prediction": "Photo prediction",
-      "records": "Patient records",
-      "recordsOnly": "Save fictional patients and visits here. Prediction is available in the Skin workspace.",
+      "recordsOnly": "Save fictional patients and visits here.",
       "savedRecord": "Case saved.",
       "savedStatus": "Saved",
       "patients": "Patients",
       "fictionalName": "Fictional patient name",
       "nameRequired": "Enter a fictional patient name.",
       "addPatient": "Add patient",
+      "savingPatient": "Saving patient…",
+      "cancelAddPatient": "Cancel",
       "recordTitle": "Case details",
       "names": {
         "skin": "Skin",
-        "brain_mri": "Brain",
+        "brain_mri": "Brain MRI",
         "chest": "Chest",
         "dental": "Dental",
         "cardiology": "Cardiology",
@@ -134,6 +111,69 @@
         "emergency": "Emergency Medicine",
         "primary_care": "Primary Care"
       }
+    },
+    "billing": {
+      "pricing": "Pricing",
+      "intro": "Compare draft plans and preview your clinic subscription.",
+      "period": "Billing period",
+      "periods": {
+        "monthly": "Monthly",
+        "yearly": "Yearly"
+      },
+      "perPeriod": {
+        "monthly": "/ month",
+        "yearly": "/ year"
+      },
+      "plans": {
+        "free": "Free",
+        "starter": "Starter",
+        "clinic": "Clinic",
+        "hospital": "Hospital",
+        "enterprise": "Enterprise"
+      },
+      "customPrice": "Custom pricing",
+      "previewNamedPlan": "Preview {{plan}} plan",
+      "previewPlan": "Preview plan",
+      "modelFeature": "AI photo prediction",
+      "users_one": "{{number}} user",
+      "users_other": "{{number}} users",
+      "analyses": "{{number}} analyses per month",
+      "storage": "{{number}} GB storage",
+      "enterpriseFeature": "For larger clinic networks",
+      "savedPhotos_one": "{{number}} saved photo",
+      "savedPhotos_other": "{{number}} saved photos",
+      "records": "Patient and case records",
+      "doctorReviews": "Doctor assignments and reviews",
+      "storageOnly": "Photo storage only",
+      "terms": "Draft EGP prices exclude VAT.",
+      "provisionalLimit": "The Free photo allowance is provisional.",
+      "subscription": "Subscription",
+      "currentAccess": "Current access",
+      "freeAccess": "Free demo access",
+      "paidDemoAccess": "Paid demo access",
+      "modelsEnabled": "Photo prediction enabled",
+      "modelsPaid": "Photo prediction is available on paid plans.",
+      "photoUsage": "{{used}} of {{limit}} saved photos used",
+      "photosRemaining_one": "{{number}} free photo slot left. You can also save without a photo.",
+      "photosRemaining_other": "{{number}} free photo slots left. You can also save without a photo.",
+      "noMorePhotos": "Your clinic has used its Free photo allowance. You can still save the case without a photo.",
+      "noPhoto": "Save without a photo",
+      "pendingSetup": "Billing setup is pending.",
+      "planPreview": "Plan preview",
+      "pickPlan": "Choose a plan on the pricing page to preview it here.",
+      "comparePlans": "Compare plans",
+      "invoices": "Invoices",
+      "emptyInvoices": "Invoices will appear when billing is connected."
+    },
+    "admin": {
+      "title": "Clinic administration",
+      "assignments": "Doctor assignments",
+      "specialty": "Specialty",
+      "doctors": "Clinic doctors",
+      "hint": "Choose a specialty and select the doctors who can review its cases. Changes save as you make them.",
+      "denied": "Only a clinic administrator can manage doctor assignments.",
+      "noDoctors": "There are no active doctor accounts in this clinic.",
+      "saved": "Assignment saved."
     },
     "history": {
       "overview": "Clinic overview",
@@ -191,15 +231,72 @@
       "reviewedAt": "Reviewed on",
       "saveReview": "Save clinician review",
       "alreadyReviewed": "A clinician has already reviewed this case.",
-      "clinicianOnly": "A clinician can record the decision.",
+      "assignedDoctorOnly": "Only doctors assigned to this specialty can save a review.",
       "stages": {
+        "disease": "Skin disease group",
         "malignancy": "Malignancy stage",
-        "lesion_type": "Lesion type stage"
+        "lesion_type": "Lesion type stage",
+        "mri_slice": "Brain MRI slice classification"
+      },
+      "diseaseGroups": {
+        "infectious": "Infection-related",
+        "eczema": "Eczema",
+        "acne": "Acne",
+        "pigmentation": "Pigmentation",
+        "benign": "Benign",
+        "malignant": "Malignant"
       },
       "decisions": {
+        "accept": "Accept case",
+        "decline": "Decline case",
         "confirm": "Confirm AI result",
         "override": "Override with another diagnosis",
         "inconclusive": "Mark inconclusive"
+      }
+    },
+    "navigation": {
+      "clinic": "Clinic navigation",
+      "menu": "Clinic menu",
+      "expand": "Expand sidebar",
+      "collapse": "Collapse sidebar"
+    },
+    "directory": {
+      "title": "Patients",
+      "allPatients": "Clinic patient directory",
+      "back": "Back to patients",
+      "history": "Visit history",
+      "viewHistory": "View patient history",
+      "search": "Search patients by name or reference",
+      "recordReference": "Patient reference {{reference}}",
+      "nameAndReference": "{{name}} ({{reference}})",
+      "visitSpecialty": "Specialty for the new case",
+      "chooseSpecialty": "Choose a specialty",
+      "openCase": "Open case",
+      "noVisits": "This patient has no saved visits yet.",
+      "unavailable": "This patient record is unavailable.",
+      "noMatches": "No patients match your search.",
+      "empty": "This clinic has no saved patients yet."
+    },
+    "visibility": {
+      "title": "Specialty visibility",
+      "hint": "Choose which specialty cards appear on the clinic home screen. Patient histories still include visits from every specialty.",
+      "save": "Save specialties",
+      "saving": "Saving specialties…",
+      "saved": "Specialty visibility saved.",
+      "empty": "There are no visible specialties. Your clinic administrator can show cards here."
+    },
+    "mri": {
+      "image": "2D MRI image",
+      "upload": "Upload an MRI slice",
+      "skip": "Save without an MRI image",
+      "file": "MRI image file",
+      "hint": "Use a synthetic or public-dataset MRI slice exported as JPEG or PNG, at least 64 × 64 pixels and up to 10 MB.",
+      "limitations": "This demo evaluates a single 2D slice. Clinical performance has not been independently validated.",
+      "classes": {
+        "glioma": "Glioma",
+        "meningioma": "Meningioma",
+        "notumor": "No tumor (model class)",
+        "pituitary": "Pituitary tumor"
       }
     },
     "status": {
@@ -208,58 +305,6 @@
       "awaiting_review": "Awaiting review",
       "reviewed": "Reviewed",
       "archived": "Archived"
-    }
-  },
-  "designs": {
-    "field-notes": {
-      "name": "Field Notes",
-      "title": "Case journal",
-      "description": "A casebook with dated entries and a featured record."
-    },
-    "switchyard": {
-      "name": "Switchyard",
-      "title": "Case board",
-      "description": "A three-column board organized by case status."
-    },
-    "glassplate": {
-      "name": "Glassplate",
-      "title": "Image desk",
-      "description": "A dark image viewer with zoom and a case inspector."
-    },
-    "dispatch": {
-      "name": "Dispatch",
-      "title": "Case register",
-      "description": "A sortable, searchable table of case records."
-    },
-    "atlas": {
-      "name": "Atlas",
-      "title": "Case atlas",
-      "description": "An image-led catalog with status filters."
-    },
-    "daybook": {
-      "name": "Daybook",
-      "title": "Case timeline",
-      "description": "A chronological view with an open record alongside it."
-    },
-    "relay": {
-      "name": "Relay",
-      "title": "Case walkthrough",
-      "description": "A guided walkthrough from selection to case details."
-    },
-    "signal": {
-      "name": "Signal",
-      "title": "Find a case",
-      "description": "A high-contrast, search-first workspace."
-    },
-    "ledger": {
-      "name": "Ledger",
-      "title": "Case files",
-      "description": "A file index beside an open paper-style case sheet."
-    },
-    "pulse": {
-      "name": "Pulse",
-      "title": "Clinic overview",
-      "description": "A dashboard with case totals, activity, and recent records."
     }
   }
 }

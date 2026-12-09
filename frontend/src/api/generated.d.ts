@@ -343,7 +343,11 @@ export interface paths {
     get: operations["get_case_api_v1_cases__case_id__get"];
     put?: never;
     post?: never;
-    delete?: never;
+    /**
+     * Archive Case
+     * @description Move a case into the clinic archive through the main clinic account.
+     */
+    delete: operations["archive_case_api_v1_cases__case_id__delete"];
     options?: never;
     head?: never;
     patch?: never;
@@ -924,8 +928,6 @@ export interface components {
     };
     /** PricingCatalog */
     PricingCatalog: {
-      /** Free Photo Limit */
-      free_photo_limit: number;
       /** Plans */
       plans: components["schemas"]["PricingPlan"][];
     };
@@ -935,19 +937,15 @@ export interface components {
        * Code
        * @enum {string}
        */
-      code: "free" | "starter" | "clinic" | "hospital" | "enterprise";
-      /** Monthly Piastres */
-      monthly_piastres?: number | null;
-      /** Yearly Piastres */
-      yearly_piastres?: number | null;
+      code: "single" | "starter" | "growth" | "pro" | "max";
+      /** Scans */
+      scans: number;
+      /** Price Piastres */
+      price_piastres: number;
       /** Users */
       users?: number | null;
-      /** Analyses Per Month */
-      analyses_per_month?: number | null;
       /** Storage Gb */
       storage_gb?: number | null;
-      /** Model Predictions */
-      model_predictions: boolean;
     };
     /** ReviewAdminAccess */
     ReviewAdminAccess: {
@@ -1802,6 +1800,35 @@ export interface operations {
         content: {
           "application/json": components["schemas"]["CaseDetail"];
         };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+    };
+  };
+  archive_case_api_v1_cases__case_id__delete: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        case_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      204: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content?: never;
       };
       /** @description Validation Error */
       422: {

@@ -329,6 +329,14 @@
   gap: 0.55rem;
 }
 
+.demo-patient-name-warning {
+  padding: 0.6rem 0.75rem;
+  border-inline-start: 0.2rem solid #a15c10;
+  border-radius: 0.3rem;
+  background: #fff6e5;
+  color: #6d420c;
+}
+
 .demo-clinic-admin {
   max-inline-size: 48rem;
   margin-block-start: 1rem;
@@ -832,10 +840,6 @@
   accent-color: var(--brand);
 }
 
-.demo-sample img {
-  border-radius: 0.35rem;
-}
-
 .demo-submit {
   justify-self: start;
 }
@@ -1054,6 +1058,11 @@
 
 .demo-result-title h2 {
   font-size: clamp(1.55rem, 3vw, 2.25rem);
+}
+
+.demo-archive-button {
+  color: #8b2632;
+  margin-inline-end: 0.75rem;
 }
 
 .demo-risk {

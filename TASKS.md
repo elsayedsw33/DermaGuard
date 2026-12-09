@@ -98,6 +98,16 @@ This is the active plan for a single-clinic skin demo. The longer platform backl
       **AC:** Sign-in links to `/register`, and the preview links back to sign-in. Fictional fields and the disabled submission are clearly labeled in English and Arabic on desktop and mobile.
 - [x] **D5.19 Pre-push cleanup and defensive review (FE/BE/QA)** — Remove retired design-gallery files and local test output, keep fixtures and current workflow tests, and verify the source and dependency checks.
 - [x] **D5.20 Railway synthetic demo packaging (OPS/QA)** — Package the protected web service, private API and model worker. Verify the case page updates in place when inference completes.
+- [x] **D5.21 Audited case archive (BE/FE/QA)** — Let the main clinic account move saved cases into Archived history with confirmation. Preserve the case, linked images, model output, visit details, and review. Record one `case.archive` event and reject unauthorized or cross-clinic requests.
+- [x] **D5.22 Direct Skin v2 lesion typing (ML/QA)** — Run Skin v2 for each skin photo. Route its top Benign or Malignant group directly to the lesion-type model and preserve the stored results from earlier predictions.
+- [x] **D5.23 Remove sample-image choices (FE/QA)** — Remove the two Skin sample options from case intake and keep photo upload available.
+
+- [x] **D5.25 Scan bundle pricing (BIL/FE/QA)** — Show the five EGP scan bundles and per-scan prices, the annual 10% increase, and the planned one-time trial of two scans per verified clinic.
+      **AC:** The English and Arabic pricing pages use the same catalog, and selected bundle details persist through demo sign-in.
+- [x] **D5.26 Scan bundle features (BIL/FE/QA)** — Show bundle totals, scan counts, storage, user seats where specified, and clinic features on both pricing views. Remove the per-scan prices and pricing notes from these views.
+
+- [x] **D5.27 Patient data in API error logs (BE)** — Redact exception messages and tracebacks from Uvicorn exception records.
+      **AC:** Unexpected API errors produce a generic response and a request ID for log correlation. Neither application nor Uvicorn logs include the fictional clinical values carried by a test exception or its cause.
 
 ## Deferred until after the demo
 

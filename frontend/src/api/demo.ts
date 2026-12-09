@@ -6,7 +6,6 @@ export type CaseHistoryEntry = Schemas["CaseHistoryEntry"];
 export type CaseImageUrl = Schemas["CaseImageUrl"];
 export type CaseSummary = Schemas["CaseSummary"];
 export type DemoCaseOptions = Schemas["DemoCaseOptions"];
-export type DemoCaseSubmission = Schemas["DemoCaseSubmission"];
 export type DemoVisitDetails = Schemas["DemoVisitDetails"];
 export type VisitNotes = Schemas["VisitNotes"];
 export type VisitNotesUpdate = Schemas["VisitNotesUpdate"];
@@ -16,10 +15,7 @@ export type DemoPatientCreate = Schemas["DemoPatientCreate"];
 export type PatientSummary = Schemas["PatientSummary"];
 export type PatientTimeline = Schemas["PatientTimeline"];
 export type SpecialtyVisibility = Schemas["SpecialtyVisibility"];
-export type DemoCaseInput =
-  | DemoCaseSubmission
-  | (Schemas["DemoCaseIntake"] & { photo: File })
-  | Schemas["DemoCaseIntake"];
+export type DemoCaseInput = Schemas["DemoCaseIntake"] & { photo?: File };
 export type DemoMetadataField = Schemas["DemoMetadataField"];
 export type LoginRequest = Schemas["LoginRequest"];
 export type PredictionSummary = Schemas["PredictionSummary"];
@@ -235,8 +231,8 @@ export async function submitCase(
   specialty: DemoSpecialty,
   body: DemoCaseInput,
 ): Promise<CaseSummary> {
-  if ("photo" in body) {
-    const { photo, ...submission } = body;
+  const { photo, ...submission } = body;
+  if (photo) {
     const form = new FormData();
     form.set("submission", JSON.stringify(submission));
     form.set("photo", photo);
@@ -248,11 +244,12 @@ export async function submitCase(
       })
     ).json();
   }
-  const path =
-    "sample_id" in body
-      ? "/demo/cases"
-      : `/demo/specialties/${specialty}/cases`;
-  return (await request(path, postJson(body, token))).json();
+  return (
+    await request(
+      `/demo/specialties/${specialty}/cases`,
+      postJson(submission, token),
+    )
+  ).json();
 }
 
 export async function createDemoPatient(
@@ -284,6 +281,16 @@ export async function getCaseDetail(
       signal,
     })
   ).json();
+}
+
+export async function archiveCase(
+  token: string,
+  caseId: string,
+): Promise<void> {
+  await request(`/cases/${encodeURIComponent(caseId)}`, {
+    method: "DELETE",
+    headers: { Authorization: `Bearer ${token}` },
+  });
 }
 
 export async function getCaseImageUrl(

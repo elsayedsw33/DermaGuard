@@ -6,7 +6,6 @@ import { z } from "zod";
 import type {
   DemoCaseOptions,
   DemoCaseInput,
-  DemoCaseSubmission,
   DemoMetadataField,
   DemoPatientCreate,
   DemoSpecialty,
@@ -20,7 +19,7 @@ import {
 
 type CaseForm = {
   patient: string;
-  sample: string;
+  imageChoice: "" | "upload" | "skip-photo";
   metadata: Record<string, string>;
   photo?: FileList;
   visitDate: string;
@@ -31,7 +30,7 @@ type CaseForm = {
 
 const blankForm: CaseForm = {
   patient: "",
-  sample: "",
+  imageChoice: "",
   metadata: {},
   visitDate: "",
   examiningDoctor: "",
@@ -72,12 +71,12 @@ export function DemoCaseForm({
   const [addingPatient, setAddingPatient] = useState(false);
   const patientId = useWatch({ control: form.control, name: "patient" });
   const uploadSelected =
-    useWatch({ control: form.control, name: "sample" }) === "upload";
+    useWatch({ control: form.control, name: "imageChoice" }) === "upload";
   const photoEnabled =
     options.max_photo_bytes > 0 && options.photo_slots_remaining !== 0;
   const photoRequired = options.image_required;
   const isMri = specialty === "brain_mri";
-  const sampleRegistration = form.register("sample", {
+  const imageChoiceRegistration = form.register("imageChoice", {
     required: photoRequired && t("demo.chooseSample"),
     shouldUnregister: true,
   });
@@ -109,11 +108,12 @@ export function DemoCaseForm({
   }
 
   async function submit(values: CaseForm) {
-    const choice = photoEnabled ? values.sample : undefined;
-    const sampleId = options.sample_ids.find((id) => id === choice);
-    const photo = choice === "upload" ? values.photo?.[0] : undefined;
-    if (photoRequired && !photo && !sampleId) return;
-    const metadata: NonNullable<DemoCaseSubmission["metadata"]> = {};
+    const photo =
+      photoEnabled && values.imageChoice === "upload"
+        ? values.photo?.[0]
+        : undefined;
+    if (photoRequired && !photo) return;
+    const metadata: NonNullable<DemoCaseInput["metadata"]> = {};
     for (const [name, field] of fields) {
       const value = values.metadata[name];
       if (value)
@@ -130,7 +130,6 @@ export function DemoCaseForm({
       : undefined;
     const input = {
       patient_id: values.patient,
-      sample_id: sampleId,
       metadata,
       visit,
     };
@@ -141,17 +140,8 @@ export function DemoCaseForm({
     ) {
       attempt.current = { signature, photo, id: crypto.randomUUID() };
     }
-    const submission = {
-      patient_id: values.patient,
-      metadata,
-      visit,
-      submission_id: attempt.current.id,
-    };
-    const saved = photo
-      ? await onSave({ ...submission, photo })
-      : await onSave(
-          sampleId ? { ...submission, sample_id: sampleId } : submission,
-        );
+    const submission = { ...input, submission_id: attempt.current.id };
+    const saved = await onSave(photo ? { ...submission, photo } : submission);
     if (saved) {
       attempt.current = null;
       form.reset({ ...blankForm, patient: initialPatient ?? "" });
@@ -229,7 +219,7 @@ export function DemoCaseForm({
         {photoEnabled && (
           <fieldset
             className="demo-samples"
-            aria-invalid={Boolean(form.formState.errors.sample)}
+            aria-invalid={Boolean(form.formState.errors.imageChoice)}
           >
             <legend>{t(isMri ? "demo.mri.image" : "demo.chooseSample")}</legend>
             <div className="demo-sample-options">
@@ -237,34 +227,17 @@ export function DemoCaseForm({
                 <input
                   type="radio"
                   value="upload"
-                  {...sampleRegistration}
+                  {...imageChoiceRegistration}
                   required={photoRequired}
                 />
                 <span>{t(isMri ? "demo.mri.upload" : "demo.uploadPhoto")}</span>
               </label>
-              {options.sample_ids.map((id) => (
-                <label key={id} className="demo-sample">
-                  <img
-                    src={`${import.meta.env.BASE_URL}samples/synthetic-lesion-example-${id}.png`}
-                    alt=""
-                    width="56"
-                    height="56"
-                  />
-                  <input
-                    type="radio"
-                    value={id}
-                    {...sampleRegistration}
-                    required={photoRequired}
-                  />
-                  <span>{t("demo.sample", { number: id })}</span>
-                </label>
-              ))}
               {!photoRequired && (
                 <label className="demo-sample">
                   <input
                     type="radio"
                     value="skip-photo"
-                    {...sampleRegistration}
+                    {...imageChoiceRegistration}
                   />
                   <span>
                     {t(isMri ? "demo.mri.skip" : "demo.billing.noPhoto")}
@@ -302,8 +275,10 @@ export function DemoCaseForm({
                 )}
               </div>
             )}
-            {form.formState.errors.sample && (
-              <span role="alert">{form.formState.errors.sample.message}</span>
+            {form.formState.errors.imageChoice && (
+              <span role="alert">
+                {form.formState.errors.imageChoice.message}
+              </span>
             )}
           </fieldset>
         )}
@@ -425,6 +400,7 @@ export function DemoCaseForm({
       {addingPatient && (
         <div className="demo-inline-patient">
           <DemoPatientForm
+            knownPatients={options.patients}
             pending={addingPatientPending}
             onAdd={addPatient}
             onCancel={closePatientForm}

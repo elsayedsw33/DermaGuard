@@ -85,7 +85,7 @@ Hospitals subscribe to the modules they need (included in the plan or bought as 
 - FR-P4. Archive instead of hard-delete (soft delete). Hard delete by Owner only, with confirmation and audit entry.
 
 ### 5.4 Cases and Image Upload
-- FR-C1. A **case** belongs to a patient, is created for **one diagnostic module**, and contains one or more images/series plus clinical metadata whose fields come from the module's schema (Skin: age, sex, body site, lesion size, symptoms, notes. Brain MRI: age, sex, clinical indication, prior imaging, notes).
+- FR-C1. A **case** belongs to a patient, is created for **one diagnostic module**, and contains one or more images/series plus clinical metadata whose fields come from the module's schema (Skin: age, sex, body site, lesion size, symptoms, notes. Brain MRI: age, sex, clinical indication, prior imaging, notes). In the demo, the optional sex field accepts Male or Female.
 - FR-C2. Accepted formats and limits are **per module** (FR-C8). Photo modules: JPEG, PNG, WebP; max 10 MB per image; min 224×224 px.
 - FR-C3. Server-side validation of file type by **magic bytes** (not extension), image decoding check, and EXIF stripping (privacy).
 - FR-C4. Image quality check (blur, brightness, lesion visible). If too poor, ask for re-upload with a clear message.
@@ -110,6 +110,7 @@ Hospitals subscribe to the modules they need (included in the plan or bought as 
 - FR-R2. Final diagnosis is stored separately from the AI prediction (never overwrite the prediction).
 - FR-R3. Optional field for **biopsy/histopathology result** (ground truth) — used later for model improvement and performance tracking.
 - FR-R4. Cases have statuses: `draft → processing → awaiting_review → reviewed → archived`.
+- The main clinic account can move a case to Archived using **Delete case**. Archived cases remain readable from case history and the patient's timeline, including their images, predictions, and reviews. Archival records the clinic account, timestamp, and case in the audit log.
 - FR-R5. The clinic administrator assigns clinicians to specialties. An assigned clinician can accept or decline a case in that specialty. The API checks the current assignment at submission.
 - FR-R6. Doctors assigned to a specialty can add or edit the prescription and visit summary on a saved case. Clinic staff can read all cases within their clinic. Editing saved visit notes and submitting clinician reviews require a current specialty assignment.
 
@@ -138,31 +139,23 @@ See Section 9 for full details.
 - Email: invitation, verification, password reset, trial ending, payment failed, subscription canceled, quota 80%/100% reached, case ready for review.
 - In-app notification bell for case-ready and quota alerts.
 
-## 6. Subscription Plans
+## 6. Scan Bundles
 
-> Prices below are **placeholders** in **EGP, excluding VAT** (verify the VAT rate with your accountant). Set real values in the plan seed / admin console. Review them periodically because of exchange-rate and inflation changes; price changes apply at the next renewal, with notice.
+Year-one prices are in EGP and exclude VAT. Each purchase provides the listed number of scans.
 
-| | **Starter** | **Clinic** | **Hospital** | **Enterprise** |
-|---|---|---|---|---|
-| Target | Small clinic | Medium clinic | Hospital | Large networks |
-| Price / month (EGP) | 2,500 | 10,000 | 30,000 | Custom |
-| Price / year (EGP) | 25,000 (2 months free) | 100,000 | 300,000 | Custom |
-| Users (seats) | 3 | 15 | 60 | Unlimited |
-| AI analyses / month | 100 | 750 | 4,000 | Custom |
-| Storage | 5 GB | 50 GB | 250 GB | Custom |
-| Diagnostic modules included | 1 of your choice | 2 of your choice | All standard modules | All + custom |
-| PDF reports | ✔ | ✔ | ✔ | ✔ |
-| Arabic/English | ✔ | ✔ | ✔ | ✔ |
-| Audit log | 30 days | 1 year | 3 years | Custom |
-| CSV export / analytics | ✖ | ✔ | ✔ | ✔ |
-| API access | ✖ | ✖ | ✔ | ✔ |
-| Support | Email | Email + chat | Priority | Dedicated |
+| Bundle | Scans | Per scan (EGP) | Bundle price (EGP) |
+|---|---:|---:|---:|
+| Single | 1 | 35 | 35 |
+| Starter | 25 | 33 | 825 |
+| Growth | 50 | 31 | 1,550 |
+| Pro | 150 | 29 | 4,350 |
+| Max | 300 | 27 | 8,100 |
 
-- **Free trial:** 14 days, Starter limits, no card required (card required to continue).
-- **Free tier:** Patient records, case history, doctor assignments, and review remain available. The provisional allowance is three saved photos per clinic, with the final number to be decided. Photo prediction is a paid feature.
-- **Overage:** when analyses run out, the user sees a “Upgrade or buy add-on pack” prompt. Add-on: +100 analyses for a one-time price (one-time payment).
-- **Extra modules:** any module not included in the plan is sold as a monthly **module add-on** (one recurring price per module, mapped to a gateway plan). Newly launched specialties are sold the same way; a module can be flagged `standard` (included in Hospital) or `premium` (always an add-on).
-- **Limits and module access are enforced by the backend**, not the frontend.
+- Bundle prices increase by 10% each year. For example, Single costs 38.50 EGP in year two and 42.35 EGP in year three.
+- The planned trial grants two free scans once per verified clinic account. Trial usage is tracked at the clinic level.
+- The synthetic demo previews bundle totals, scan counts, and features. Checkout, trial activation, and automatic price increases are deferred.
+- The pricing preview pairs Starter with 3 users and 5 GB, Growth with 15 users and 50 GB, and Pro with 60 users and 250 GB. Single lists private image storage and Max lists custom storage.
+- Free demo access supports patient records, case history, assignments, and reviews. Its configurable allowance covers saved photos. Paid demo access enables model predictions.
 
 ## 7. Non-Functional Requirements
 
@@ -259,6 +252,8 @@ Rules:
 - Hosting: any VPS/cloud with an in-region option; Cloudflare in front for WAF/CDN
 
 ## 9. Billing Design (Local Gateway — Paymob Accept, Egypt)
+
+Scan bundles in Section 6 are one-time purchases. The recurring subscription flows below describe a separate, deferred billing capability.
 
 > **Decision:** payments use a **local Egyptian gateway**, not Stripe. Reference gateway: **Paymob Accept (Egypt)** — as far as I know it provides hosted/embedded card checkout, card tokenization, a **Subscriptions module** (weekly to annual cycles), saved-card (MOTO) charges, refunds, and callbacks. Everything sits behind a `PaymentProvider` interface so **Fawry, Kashier, PayTabs, Geidea**, etc. can be swapped in.
 > **Confirm with the gateway before building (task T5.0):** recurring/subscription enablement on your merchant account, the 3DS and MOTO integration IDs, EGP support, fees and settlement times, callback HMAC details, refund rules, sandbox test cards.
@@ -378,7 +373,7 @@ Conventions: JSON, `snake_case`, RFC 7807 problem details for errors, cursor/off
 | Route | Page | Notes |
 |---|---|---|
 | `/` | Landing (marketing) | Features, pricing, FAQ, contact |
-| `/pricing` | Pricing | Monthly/yearly toggle, plan cards, CTA |
+| `/pricing` | Pricing | Scan bundle totals, scan counts, storage, and clinic features |
 | `/register` | Register organization | Org + owner details, terms checkbox |
 | `/login`, `/forgot-password`, `/reset-password`, `/verify-email`, `/accept-invite` | Auth pages | 2FA step |
 | `/app` | Dashboard | KPI cards, charts, quota widget, pending reviews |

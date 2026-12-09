@@ -40,7 +40,7 @@ export function DemoCaseHistory({
   const statusLabel = (value: HistoryStatus) =>
     t(
       value === "all"
-        ? "ui.all"
+        ? "demo.history.active"
         : value === "draft" && !canPredict
           ? "demo.specialties.savedStatus"
           : `demo.status.${value}`,
@@ -53,11 +53,15 @@ export function DemoCaseHistory({
     archived: 0,
   };
   for (const record of records) totals[record.status] += 1;
+  const activeCount = records.length - totals.archived;
+  const total = status === "archived" ? totals.archived : activeCount;
 
   const term = search.trim().toLowerCase();
   const matches = records.filter(
     (record) =>
-      (status === "all" || record.status === status) &&
+      (status === "all"
+        ? record.status !== "archived"
+        : record.status === status) &&
       (record.id.toLowerCase().includes(term) ||
         record.patient_name.toLowerCase().includes(term) ||
         record.patient_reference.toLowerCase().includes(term)),
@@ -88,7 +92,7 @@ export function DemoCaseHistory({
                 </span>
                 <strong>
                   {formatCount.format(
-                    value === "all" ? records.length : totals[value],
+                    value === "all" ? activeCount : totals[value],
                   )}
                 </strong>
               </button>
@@ -197,9 +201,9 @@ export function DemoCaseHistory({
           {matches.length
             ? t("demo.history.count", {
                 shown: formatCount.format(matches.length),
-                total: formatCount.format(records.length),
+                total: formatCount.format(total),
               })
-            : t(records.length ? "demo.history.noMatches" : "demo.empty")}
+            : t(total ? "demo.history.noMatches" : "demo.empty")}
         </p>
       </section>
     </>

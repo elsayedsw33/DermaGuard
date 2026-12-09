@@ -2,24 +2,21 @@
 
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, PositiveInt
 
-PlanCode = Literal["free", "starter", "clinic", "hospital", "enterprise"]
+PlanCode = Literal["single", "starter", "growth", "pro", "max"]
 DemoAccessPlan = Literal["free", "paid_demo"]
 
 
 class PricingPlan(BaseModel):
     code: PlanCode
-    monthly_piastres: int | None = None
-    yearly_piastres: int | None = None
-    users: int | None = None
-    analyses_per_month: int | None = None
-    storage_gb: int | None = None
-    model_predictions: bool
+    scans: PositiveInt
+    price_piastres: PositiveInt
+    users: PositiveInt | None = None
+    storage_gb: PositiveInt | None = None
 
 
 class PricingCatalog(BaseModel):
-    free_photo_limit: int
     plans: list[PricingPlan]
 
 

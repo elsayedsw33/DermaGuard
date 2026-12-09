@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useEffect, useId, useRef, useState } from "react";
+import { useForm, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 
 import type { DemoPatientCreate, PatientSummary } from "../../api/demo";
@@ -19,11 +19,17 @@ export function patientReference(patient: PatientSummary) {
     : patient.display_label;
 }
 
+function normalizeName(name: string) {
+  return name.normalize().trim().replace(/\s+/g, " ").toLowerCase();
+}
+
 export function DemoPatientForm({
+  knownPatients,
   pending,
   onAdd,
   onCancel,
 }: {
+  knownPatients: readonly PatientSummary[];
   pending: boolean;
   onAdd: (patient: DemoPatientCreate) => Promise<PatientSummary>;
   onCancel?: () => void;
@@ -31,6 +37,14 @@ export function DemoPatientForm({
   const { t } = useTranslation();
   const form = useForm<{ name: string }>({ defaultValues: { name: "" } });
   const { setFocus } = form;
+  const warningId = useId();
+  const name = normalizeName(useWatch({ control: form.control, name: "name" }));
+  const nameExists =
+    Boolean(name) &&
+    knownPatients.some(
+      (patient) =>
+        patient.display_name && normalizeName(patient.display_name) === name,
+    );
   const focusName = Boolean(onCancel);
   const [error, setError] = useState<unknown>(null);
   const attempt = useRef<DemoPatientCreate | null>(null);
@@ -63,6 +77,7 @@ export function DemoPatientForm({
           maxLength={100}
           autoComplete="off"
           aria-invalid={Boolean(form.formState.errors.name)}
+          aria-describedby={nameExists ? warningId : undefined}
           {...form.register("name", {
             validate: (value) =>
               Boolean(value.trim()) || t("demo.specialties.nameRequired"),
@@ -71,6 +86,11 @@ export function DemoPatientForm({
       </label>
       {form.formState.errors.name && (
         <p role="alert">{form.formState.errors.name.message}</p>
+      )}
+      {nameExists && (
+        <p id={warningId} className="demo-patient-name-warning" role="alert">
+          {t("demo.specialties.duplicatePatientName")}
+        </p>
       )}
       {error !== null && <p role="alert">{t(errorKey(error))}</p>}
       <div className="demo-session-actions">
@@ -98,10 +118,12 @@ export function DemoPatientForm({
 
 export function DemoPatients({
   patients,
+  knownPatients,
   pending,
   onAdd,
 }: {
   patients: PatientSummary[];
+  knownPatients: readonly PatientSummary[];
   pending: boolean;
   onAdd: (patient: DemoPatientCreate) => Promise<PatientSummary>;
 }) {
@@ -121,7 +143,11 @@ export function DemoPatients({
           ))}
         </ul>
       )}
-      <DemoPatientForm pending={pending} onAdd={onAdd} />
+      <DemoPatientForm
+        knownPatients={knownPatients}
+        pending={pending}
+        onAdd={onAdd}
+      />
     </section>
   );
 }

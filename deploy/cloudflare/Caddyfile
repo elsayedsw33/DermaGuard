@@ -1,0 +1,34 @@
+:{$PORT:8080} {
+	handle /healthz {
+		respond "ok" 200
+	}
+
+	@image {
+		method GET
+		path_regexp ^/dermaguard-team-demo/[a-f0-9]{64}[.](jpg|png|webp)$
+		query X-Amz-Signature=*
+	}
+	handle @image {
+		reverse_proxy http://dg-teamdemo-objects:9000 {
+			header_up -Authorization
+			header_up -Cookie
+			header_down Cache-Control "private, no-store"
+		}
+	}
+	handle /dermaguard-team-demo/* {
+		respond 404
+	}
+
+	handle /api/v1/* {
+		reverse_proxy http://dg-teamdemo-preview-api:8000
+	}
+
+	handle {
+		basic_auth {
+			{$DEMO_GATE_USERNAME} {$DEMO_GATE_PASSWORD_HASH}
+		}
+		root * /srv
+		try_files {path} /index.html
+		file_server
+	}
+}

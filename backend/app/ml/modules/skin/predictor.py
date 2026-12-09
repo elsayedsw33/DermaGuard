@@ -29,7 +29,7 @@ class _DiseaseStage:
     version: ModelVersion
     classes: tuple[str, ...]
     target_size: tuple[int, int]
-    next_stage_class: str
+    next_stage_classes: frozenset[str]
 
 
 def _load_model(
@@ -47,18 +47,18 @@ def _load_model(
 
 
 class SkinPredictor(BasePredictor):
-    """Run the optional disease group stage before the existing lesion cascade."""
+    """Classify the skin disease group and run lesion typing for selected groups."""
 
     def __init__(self, *, manifest: Mapping[str, object], models_dir: Path) -> None:
         models = manifest.get("models")
         if not isinstance(models, Mapping):
             raise InferenceUnavailableError("Skin model configuration is invalid.")
-        malignancy_spec = models.get("malignancy")
+        disease_spec = models.get("disease")
         lesion_spec = models.get("lesion_type")
-        if not isinstance(malignancy_spec, Mapping) or not isinstance(lesion_spec, Mapping):
+        if not isinstance(disease_spec, Mapping) or not isinstance(lesion_spec, Mapping):
             raise InferenceUnavailableError("Skin model configuration is invalid.")
 
-        self._malignancy_classes = self._class_names(malignancy_spec)
+        disease_classes = self._class_names(disease_spec)
         self._lesion_classes = self._class_names(lesion_spec)
         input_config = manifest.get("input")
         if (
@@ -69,30 +69,30 @@ class SkinPredictor(BasePredictor):
             raise InferenceUnavailableError("Skin input configuration is invalid.")
         self._target_size = self._dimensions(input_config.get("model_dimensions"))
         expected_lesions = ("akiec", "bcc", "bkl", "df", "mel", "nv", "scc", "vasc")
-        if (
-            self._malignancy_classes != ("benign", "malignant")
-            or self._lesion_classes != expected_lesions
-        ):
+        if self._lesion_classes != expected_lesions:
             raise InferenceUnavailableError("Skin class order does not match the validated models.")
 
-        self._malignancy_model, self._malignancy_version = _load_model(
-            models_dir=models_dir, model_spec=malignancy_spec
+        next_stage_classes = disease_spec.get("next_stage_classes")
+        if (
+            not isinstance(next_stage_classes, list)
+            or not next_stage_classes
+            or not all(
+                isinstance(label, str) and label in disease_classes for label in next_stage_classes
+            )
+        ):
+            raise InferenceUnavailableError("Skin disease routing configuration is invalid.")
+        disease_size = self._dimensions(disease_spec.get("input_dimensions"))
+        disease_model, disease_version = _load_model(models_dir=models_dir, model_spec=disease_spec)
+        self._disease = _DiseaseStage(
+            disease_model,
+            disease_version,
+            disease_classes,
+            disease_size,
+            frozenset(next_stage_classes),
         )
         self._lesion_model, self._lesion_version = _load_model(
             models_dir=models_dir, model_spec=lesion_spec
         )
-        self._disease: _DiseaseStage | None = None
-        if "disease" in models:
-            disease_spec = models["disease"]
-            if not isinstance(disease_spec, Mapping):
-                raise InferenceUnavailableError("Skin disease model configuration is invalid.")
-            classes = self._class_names(disease_spec)
-            next_stage_class = disease_spec.get("next_stage_class")
-            if not isinstance(next_stage_class, str) or next_stage_class not in classes:
-                raise InferenceUnavailableError("Skin disease routing configuration is invalid.")
-            target_size = self._dimensions(disease_spec.get("input_dimensions"))
-            model, version = _load_model(models_dir=models_dir, model_spec=disease_spec)
-            self._disease = _DiseaseStage(model, version, classes, target_size, next_stage_class)
         self._uncertainty_threshold = self._number(manifest, "uncertainty_threshold")
         self._alert_threshold = self._number(manifest, "alert_probability_threshold")
         raw_high_risk = manifest.get("high_risk_classes")
@@ -186,41 +186,24 @@ class SkinPredictor(BasePredictor):
         started = time.perf_counter()
         image_bytes = np.ascontiguousarray(image).tobytes()
         image_sha256 = hashlib.sha256(image_bytes).hexdigest()
-        stage_probabilities: dict[str, dict[str, float]] = {}
-        model_versions: dict[str, ModelVersion] = {}
-        needs_specialist = False
+        disease = self._disease
+        disease_tensor = prepare_rgb_image(image, target_size=disease.target_size, tf=self._tf)
+        groups = self._stage_probabilities(disease.model, disease_tensor, disease.classes)
+        stage_probabilities = {"disease": groups}
+        model_versions = {"disease": disease.version}
+        needs_specialist = self._decision(groups).needs_specialist
         high_risk_alert = False
-        run_malignancy = True
 
-        if self._disease is not None:
-            disease = self._disease
-            disease_tensor = prepare_rgb_image(image, target_size=disease.target_size, tf=self._tf)
-            groups = self._stage_probabilities(disease.model, disease_tensor, disease.classes)
-            stage_probabilities["disease"] = groups
-            model_versions["disease"] = disease.version
-            needs_specialist = self._decision(groups).needs_specialist
-            run_malignancy = max(groups, key=groups.__getitem__) == disease.next_stage_class
-
-        if run_malignancy:
+        if max(groups, key=groups.__getitem__) in disease.next_stage_classes:
             tensor = prepare_rgb_image(image, target_size=self._target_size, tf=self._tf)
-            malignancy = self._stage_probabilities(
-                self._malignancy_model, tensor, self._malignancy_classes
+            lesion_type = self._stage_probabilities(
+                self._lesion_model, tensor, self._lesion_classes
             )
-            stage_probabilities["malignancy"] = malignancy
-            model_versions["malignancy"] = self._malignancy_version
-            needs_specialist = needs_specialist or self._decision(malignancy).needs_specialist
-
-            if max(malignancy, key=malignancy.__getitem__) == "malignant":
-                lesion_type = self._stage_probabilities(
-                    self._lesion_model, tensor, self._lesion_classes
-                )
-                lesion_decision = self._decision(lesion_type, lesion_type=True)
-                stage_probabilities["lesion_type"] = lesion_type
-                model_versions["lesion_type"] = self._lesion_version
-                needs_specialist = needs_specialist or lesion_decision.needs_specialist
-                high_risk_alert = lesion_decision.high_risk_alert
-            elif self._disease is not None:
-                needs_specialist = True
+            lesion_decision = self._decision(lesion_type, lesion_type=True)
+            stage_probabilities["lesion_type"] = lesion_type
+            model_versions["lesion_type"] = self._lesion_version
+            needs_specialist = needs_specialist or lesion_decision.needs_specialist
+            high_risk_alert = lesion_decision.high_risk_alert
 
         probabilities = {
             f"{stage}.{label}": probability

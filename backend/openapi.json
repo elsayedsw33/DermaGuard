@@ -925,6 +925,41 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Archive Case",
+        "description": "Move a case into the clinic archive through the main clinic account.",
+        "operationId": "archive_case_api_v1_cases__case_id__delete",
+        "parameters": [
+          {
+            "name": "case_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Case Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/cases/{case_id}/visit-notes": {
@@ -2390,10 +2425,6 @@
       },
       "PricingCatalog": {
         "properties": {
-          "free_photo_limit": {
-            "type": "integer",
-            "title": "Free Photo Limit"
-          },
           "plans": {
             "items": {
               "$ref": "#/components/schemas/PricingPlan"
@@ -2404,7 +2435,6 @@
         },
         "type": "object",
         "required": [
-          "free_photo_limit",
           "plans"
         ],
         "title": "PricingCatalog"
@@ -2414,40 +2444,29 @@
           "code": {
             "type": "string",
             "enum": [
-              "free",
+              "single",
               "starter",
-              "clinic",
-              "hospital",
-              "enterprise"
+              "growth",
+              "pro",
+              "max"
             ],
             "title": "Code"
           },
-          "monthly_piastres": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Monthly Piastres"
+          "scans": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Scans"
           },
-          "yearly_piastres": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Yearly Piastres"
+          "price_piastres": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Price Piastres"
           },
           "users": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "exclusiveMinimum": 0.0
               },
               {
                 "type": "null"
@@ -2455,37 +2474,24 @@
             ],
             "title": "Users"
           },
-          "analyses_per_month": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Analyses Per Month"
-          },
           "storage_gb": {
             "anyOf": [
               {
-                "type": "integer"
+                "type": "integer",
+                "exclusiveMinimum": 0.0
               },
               {
                 "type": "null"
               }
             ],
             "title": "Storage Gb"
-          },
-          "model_predictions": {
-            "type": "boolean",
-            "title": "Model Predictions"
           }
         },
         "type": "object",
         "required": [
           "code",
-          "model_predictions"
+          "scans",
+          "price_piastres"
         ],
         "title": "PricingPlan"
       },

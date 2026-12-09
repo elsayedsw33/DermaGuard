@@ -39,6 +39,7 @@ from app.schemas.cases import (
     VisitNotes,
     VisitNotesUpdate,
 )
+from app.services import clinic_team as clinic_service
 from app.services import images as image_service
 from app.services.auth import AuthenticatedUser, set_tenant_scope
 from app.storage.s3 import StorageUnavailableError
@@ -669,6 +670,31 @@ async def get_case_detail(
     )
     await session.commit()
     return case, patient, images, predictions, review, can_review, can_edit_visit_notes
+
+
+async def archive_case(
+    session: AsyncSession, *, user: AuthenticatedUser, request: Request, case_id: UUID
+) -> None:
+    if not await clinic_service.has_admin_access(session, user=user):
+        raise ApiProblemError(403)
+    case = await repository.get_case(session, org_id=user.org_id, case_id=case_id, lock=True)
+    if case is None:
+        raise ApiProblemError(404)
+    if case.status == "archived":
+        return
+    if case.status == "processing":
+        raise ApiProblemError(409, problem_type="urn:dermaguard:case-processing")
+
+    case.status = "archived"
+    await _audit(
+        session,
+        user=user,
+        request=request,
+        action="case.archive",
+        entity_type="case",
+        entity_id=case.id,
+    )
+    await session.commit()
 
 
 async def update_visit_notes(

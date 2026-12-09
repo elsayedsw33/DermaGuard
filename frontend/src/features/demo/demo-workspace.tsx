@@ -147,10 +147,12 @@ function DemoSession({
 function SignedInWorkspace({
   session,
   specialty,
+  canManageClinic,
   onExit,
 }: {
   session: TokenResponse;
   specialty: DemoSpecialty;
+  canManageClinic: boolean;
   onExit: (expired: boolean) => void;
 }) {
   const { t } = useTranslation();
@@ -194,7 +196,7 @@ function SignedInWorkspace({
   const canPredict = Boolean(options.data?.max_photo_bytes);
   const sharedPatients = useQuery({
     queryKey: sharedPatientsKey,
-    enabled: intakeOpen && !selectedCase,
+    enabled: !selectedCase,
     queryFn: ({ signal }) =>
       withSession((token) => getClinicPatients(token, signal)),
   });
@@ -292,6 +294,7 @@ function SignedInWorkspace({
           caseId={selectedCase}
           specialty={specialty}
           user={session.user}
+          canManageClinic={canManageClinic}
           withSession={withSession}
           onCaseChange={() => {
             void client.invalidateQueries({ queryKey: historyKey });
@@ -408,6 +411,7 @@ function SignedInWorkspace({
           {options.data && (
             <DemoPatients
               patients={options.data.patients}
+              knownPatients={sharedPatients.data ?? options.data.patients}
               pending={addPatient.isPending}
               onAdd={addPatient.mutateAsync}
             />
@@ -616,6 +620,7 @@ export default function DemoWorkspace({
                   key={specialty}
                   session={session}
                   specialty={specialty}
+                  canManageClinic={canManageClinic}
                   onExit={exitSession}
                 />
               </>

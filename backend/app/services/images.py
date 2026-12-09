@@ -109,9 +109,12 @@ async def put_prepared_image(sanitized: SanitizedImage, *, settings: Settings) -
     )
 
 
-def _configured_store(settings: Settings) -> S3ObjectStore:
+def _configured_store(settings: Settings, *, signed_read: bool = False) -> S3ObjectStore:
+    endpoint = settings.s3_endpoint
+    if signed_read and settings.s3_signed_read_endpoint is not None:
+        endpoint = settings.s3_signed_read_endpoint
     return _get_object_store(
-        settings.s3_endpoint,
+        endpoint,
         settings.s3_bucket,
         settings.s3_access_key,
         settings.s3_secret_key.get_secret_value(),
@@ -135,7 +138,7 @@ async def read_case_image(image: CaseImage, *, settings: Settings) -> bytes:
 
 async def sign_case_image(image: CaseImage, *, settings: Settings) -> str:
     return await asyncio.to_thread(
-        _configured_store(settings).signed_get_url,
+        _configured_store(settings, signed_read=True).signed_get_url,
         key=image.storage_key,
         expires_in=settings.signed_url_seconds,
     )

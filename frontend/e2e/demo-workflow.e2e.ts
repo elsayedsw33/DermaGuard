@@ -122,8 +122,7 @@ test("keeps the intake fields aligned with the lesion size hint visible", async 
 test("a clinician uploads a synthetic photo, saves a visit, and reviews the result", async ({
   page,
 }) => {
-  const diseaseFirst = env.DEMO_E2E_DISEASE_FIRST === "true";
-  if (diseaseFirst) test.setTimeout(15 * 60_000);
+  test.setTimeout(15 * 60_000);
   await test.step("Sign in as the seeded clinician", async () => {
     await page.goto("/cases");
     await signIn(page);
@@ -141,6 +140,9 @@ test("a clinician uploads a synthetic photo, saves a visit, and reviews the resu
       await expect(
         page.getByText(/The classifiers use the image only/),
       ).toBeVisible();
+      await expect(
+        page.getByRole("radio", { name: /^Sample (01|02)$/ }),
+      ).toHaveCount(0);
       await page.getByRole("radio", { name: "Upload a photo" }).check();
       await page.getByLabel("Photo file").setInputFiles(testPhoto);
       await page.getByLabel("Visit date").fill("2026-01-08");
@@ -197,34 +199,26 @@ test("a clinician uploads a synthetic photo, saves a visit, and reviews the resu
         modelOutput.getByText("The prediction is queued for processing."),
       ).toBeVisible();
 
-      const binaryStage = modelOutput.getByRole("heading", {
-        name: "Malignancy stage",
+      const diseaseStage = modelOutput.getByRole("heading", {
+        name: "Skin disease group",
       });
       const predictionFailed = modelOutput.getByText(
         "Processing failed for this case.",
         { exact: true },
       );
-      await expect(binaryStage.or(predictionFailed)).toBeVisible({
-        timeout: (diseaseFirst ? 12 : 6) * 60_000,
+      await expect(diseaseStage.or(predictionFailed)).toBeVisible({
+        timeout: 12 * 60_000,
       });
       await expect(predictionFailed).toHaveCount(0);
       expect(await page.evaluate(() => performance.timeOrigin)).toBe(
         documentStartedAt,
       );
-      const diseaseStage = modelOutput.getByRole("heading", {
-        name: "Skin disease group",
-      });
-      if (diseaseFirst) {
-        await expect(diseaseStage).toBeVisible();
-        await expect(
-          modelOutput.getByText(/skin-disease-v2-[a-f0-9]+/),
-        ).toBeVisible();
-        await expect(
-          modelOutput.getByText("Infection-related", { exact: true }),
-        ).toBeVisible();
-      } else {
-        await expect(diseaseStage).toHaveCount(0);
-      }
+      await expect(
+        modelOutput.getByText(/skin-disease-v2-[a-f0-9]+/),
+      ).toBeVisible();
+      await expect(
+        modelOutput.getByRole("heading", { name: "Malignancy stage" }),
+      ).toHaveCount(0);
       await expect(
         modelOutput.getByText(/raw, uncalibrated model scores/),
       ).toBeVisible();
@@ -329,42 +323,63 @@ test("legacy Designs links require sign-in before opening Skin", async ({
   await expect(page.getByRole("link", { name: "Designs" })).toHaveCount(0);
 });
 
-test("pricing compares draft plans and preserves a yearly selection through sign-in", async ({
+test("pricing compares scan bundles and preserves the selection through sign-in", async ({
   page,
 }) => {
   await page.goto("/pricing");
   await expect(
     page.getByRole("heading", { name: "Pricing", exact: true }),
   ).toBeVisible();
-  const free = page.getByRole("article", { name: "Free", exact: true });
+  await expect(page.getByRole("article")).toHaveCount(5);
+  const single = page.getByRole("article", { name: "Single", exact: true });
+  await expect(single.getByText("1 scan", { exact: true })).toBeVisible();
+  await expect(single.getByText(/EGP\s+35$/)).toBeVisible();
+  await expect(single.getByText("Private image storage")).toBeVisible();
   await expect(
-    free.getByText("Photo storage only", { exact: true }),
-  ).toBeVisible();
+    page.getByText(/exclude VAT|increase by 10%|clinic trial|per scan/i),
+  ).toHaveCount(0);
+  const growth = page.getByRole("article", { name: "Growth", exact: true });
+  await expect(growth.getByText(/EGP\s+1,550/)).toBeVisible();
+  await expect(growth.getByText("50 scans", { exact: true })).toBeVisible();
+  await expect(growth.getByText("15 users", { exact: true })).toBeVisible();
   await expect(
-    page.getByText(/Free photo allowance is provisional/),
+    growth.getByText("50 GB storage", { exact: true }),
   ).toBeVisible();
-  const clinic = page.getByRole("article", { name: "Clinic", exact: true });
-  await expect(clinic.getByText(/EGP\s+10,000/)).toBeVisible();
-  await page.getByRole("button", { name: "Yearly", exact: true }).click();
-  await expect(clinic.getByText(/EGP\s+100,000/)).toBeVisible();
-  await clinic.getByRole("link", { name: "Preview Clinic plan" }).click();
+  await expect(growth.getByText("AI photo prediction")).toBeVisible();
+  await expect(growth.getByText("Patient and case records")).toBeVisible();
+  await expect(
+    growth.getByText("Doctor assignments and reviews"),
+  ).toBeVisible();
+  await growth.getByRole("link", { name: "Preview Growth bundle" }).click();
   await expect(
     page.getByRole("heading", { name: "Sign in", exact: true }),
   ).toBeVisible();
   await enterDemoCredentials(page, "CLINIC_ADMIN");
-  const preview = page.getByRole("region", { name: "Plan preview" });
-  await expect(preview.getByText(/EGP\s+100,000/)).toBeVisible();
-  await expect(preview.getByText("Yearly", { exact: true })).toBeVisible();
+  const preview = page.getByRole("region", { name: "Bundle preview" });
+  await expect(preview.getByText("Growth", { exact: true })).toBeVisible();
+  await expect(preview.getByText(/EGP\s+1,550/)).toBeVisible();
+  await expect(preview.getByText("50 scans", { exact: true })).toBeVisible();
+  await expect(
+    preview.getByText("50 GB storage", { exact: true }),
+  ).toBeVisible();
+  await expect(preview.getByText(/exclude VAT|per scan/i)).toHaveCount(0);
   await expect(
     page
       .getByRole("region", { name: "Current access" })
       .getByText("Paid demo access"),
   ).toBeVisible();
   await expect(page.getByText("Billing setup is pending.")).toBeVisible();
-  await preview.getByRole("link", { name: "Compare plans" }).click();
-  await expect(
-    page.getByRole("button", { name: "Yearly", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
+  await preview.getByRole("link", { name: "Compare bundles" }).click();
+  await expect(growth).toBeVisible();
+
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.getByRole("button", { name: "Switch to Arabic" }).click();
+  await expect(page.locator("html")).toHaveAttribute("dir", "rtl");
+  const max = page.getByRole("article", { name: "القصوى", exact: true });
+  await expect(max.getByText("سعة تخزين مخصصة")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    360,
+  );
 });
 
 test("assigned doctors edit visit notes and review while other clinic staff can read", async ({
@@ -555,6 +570,93 @@ test("the specialty chooser is shown only while signed in", async ({
     .click();
   await expect(signInHeading).toBeVisible();
   await expect(chooser).toHaveCount(0);
+});
+
+test("warns about existing patient names and allows a separate patient", async ({
+  page,
+}) => {
+  const existing = {
+    id: "00000000-0000-4000-8000-000000000111",
+    display_label: "SYN-EXISTING",
+    display_name: "Duplicate Example",
+  };
+  const separate = {
+    ...existing,
+    id: "00000000-0000-4000-8000-000000000222",
+    display_label: "SYN-SEPARATE",
+  };
+  let patients = [existing];
+  await page.route("**/api/v1/demo/patients", (route) =>
+    route.fulfill({ json: patients }),
+  );
+  await page.route("**/api/v1/demo/cases/options?specialty=dental", (route) =>
+    route.fulfill({
+      json: {
+        patients: [],
+        sample_ids: [],
+        metadata_schema: { properties: {} },
+        max_photo_bytes: 0,
+        image_mime_types: [],
+        image_required: false,
+        photo_slots_remaining: null,
+        model_predictions_enabled: false,
+      },
+    }),
+  );
+  await page.route("**/api/v1/demo/cases/history?specialty=dental", (route) =>
+    route.fulfill({ json: [] }),
+  );
+  await page.route("**/api/v1/demo/specialties/dental/patients", (route) => {
+    patients = [existing, separate];
+    return route.fulfill({ status: 201, json: separate });
+  });
+
+  await page.goto("/patients");
+  await enterDemoCredentials(page);
+  await page.getByRole("button", { name: "Add patient", exact: true }).click();
+  const name = page.getByLabel("Fictional patient name");
+  const warning = page.getByText(
+    /A patient with this name is already registered/,
+  );
+  await name.fill("  duplicate   EXAMPLE  ");
+  await expect(warning).toBeVisible();
+  await name.fill("Duplicate Examples");
+  await expect(warning).toHaveCount(0);
+
+  await page.goto("/cases/dental");
+  await enterDemoCredentials(page);
+  const patientPanel = page.getByRole("region", {
+    name: "Patients",
+    exact: true,
+  });
+  const panelName = patientPanel.getByLabel("Fictional patient name");
+  await panelName.fill(existing.display_name);
+  await expect(
+    patientPanel.getByText(/A patient with this name/),
+  ).toBeVisible();
+  await panelName.clear();
+  await page.getByRole("button", { name: "New case", exact: true }).click();
+  const intake = page.getByRole("region", { name: "New case", exact: true });
+  await intake
+    .getByRole("button", { name: "Add patient", exact: true })
+    .click();
+  await intake.getByLabel("Fictional patient name").fill(existing.display_name);
+  await expect(
+    intake.getByText(/A patient with this name is already registered/),
+  ).toBeVisible();
+  await intake
+    .getByRole("button", { name: "Add patient", exact: true })
+    .click();
+  await expect(
+    intake.getByRole("combobox", { name: "Patient name" }),
+  ).toHaveValue(separate.id);
+
+  await page.getByRole("button", { name: "Switch to Arabic" }).click();
+  await page
+    .getByRole("region", { name: "المرضى", exact: true })
+    .getByLabel("اسم المريض الافتراضي")
+    .fill(existing.display_name);
+  await expect(page.getByText(/يوجد مريض مسجّل بهذا الاسم/)).toBeVisible();
 });
 
 test("specialty workspaces keep named patients and cases separate", async ({

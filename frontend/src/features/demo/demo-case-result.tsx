@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import {
   ApiError,
+  archiveCase,
   getCaseDetail,
   getCaseImageUrl,
   submitReview,
@@ -21,6 +22,7 @@ import type {
 } from "../../api/demo";
 import { Arrow, CaseDate } from "../../workspaces/shared";
 import { errorKey } from "./demo-errors";
+import { caseWriteKey } from "./demo-query-keys";
 import { specialtyPath } from "./demo-specialties";
 import { DemoVisitPanel } from "./demo-visit-notes";
 
@@ -293,12 +295,14 @@ export function DemoCaseResult({
   caseId,
   specialty,
   user,
+  canManageClinic,
   withSession,
   onCaseChange,
 }: {
   caseId: string;
   specialty: DemoSpecialty;
   user: TokenResponse["user"];
+  canManageClinic: boolean;
   withSession: WithSession;
   onCaseChange: () => void;
 }) {
@@ -332,6 +336,28 @@ export function DemoCaseResult({
     },
     onError: (error) => {
       if (error instanceof ApiError && [403, 409].includes(error.status))
+        void client.invalidateQueries({ queryKey: detailKey });
+    },
+  });
+  const archive = useMutation({
+    mutationKey: caseWriteKey,
+    mutationFn: () => withSession((token) => archiveCase(token, caseId)),
+    onSuccess: () => {
+      client.setQueryData<CaseDetail>(
+        detailKey,
+        (current) =>
+          current && {
+            ...current,
+            status: "archived",
+            can_review: false,
+            can_edit_visit_notes: false,
+          },
+      );
+      onCaseChange();
+      resultHeading.current?.focus();
+    },
+    onError: (error) => {
+      if (error instanceof ApiError && error.status === 409)
         void client.invalidateQueries({ queryKey: detailKey });
     },
   });
@@ -395,6 +421,27 @@ export function DemoCaseResult({
               {record.patient.display_name ?? record.patient.display_label}
             </bdi>
           </header>
+          {record.status === "archived" ? (
+            <p className="demo-context" role="status">
+              {t("demo.archive.saved")}
+            </p>
+          ) : canManageClinic ? (
+            <button
+              className="quiet-button demo-archive-button"
+              type="button"
+              disabled={archive.isPending || record.status === "processing"}
+              onClick={() => {
+                if (window.confirm(t("demo.archive.confirm"))) archive.mutate();
+              }}
+            >
+              {t(
+                archive.isPending
+                  ? "demo.archive.pending"
+                  : "demo.archive.action",
+              )}
+            </button>
+          ) : null}
+          {archive.error && <p role="alert">{t(errorKey(archive.error))}</p>}
           <Link
             className="demo-specialty-back"
             to={`/patients?patient=${encodeURIComponent(record.patient.id)}`}
@@ -506,7 +553,7 @@ export function DemoCaseResult({
           )}
           {(record.review ||
             record.can_review ||
-            completedPrediction ||
+            (record.status !== "archived" && completedPrediction) ||
             record.status === "draft") && (
             <section
               className="register-panel demo-panel demo-review"

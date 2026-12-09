@@ -209,6 +209,106 @@ def test_assigned_doctor_updates_saved_visit_notes_staff_can_read(tmp_path: Path
         assert {str(event.actor_id) for event in edits} == {str(final["created_by"])}
 
 
+def test_only_main_clinic_account_can_archive_cases_and_preserve_history(tmp_path: Path) -> None:
+    client, settings, factory = _make_client(tmp_path / "case-archive.db", access_plan="free")
+    with factory.begin() as session:
+        clinic = session.query(Organization).filter_by(slug=settings.demo_org_slug).one()
+        other_clinic = Organization(name="Other synthetic clinic", slug="other-archive-clinic")
+        session.add(other_clinic)
+        session.flush()
+        admin = User(
+            org_id=clinic.id,
+            email=settings.demo_clinic_admin_email,
+            password_hash=hash_password(_STAFF_PASSWORD),
+            role="staff",
+            is_active=True,
+        )
+        other_admin = User(
+            org_id=other_clinic.id,
+            email="other-admin@demo.dermaguard.local",
+            password_hash=hash_password(_STAFF_PASSWORD),
+            role="staff",
+            is_active=True,
+        )
+        session.add_all([admin, other_admin])
+        session.flush()
+        session.add(ClinicReviewAdmin(org_id=clinic.id, user_id=admin.id))
+        session.add(ClinicReviewAdmin(org_id=other_clinic.id, user_id=other_admin.id))
+
+    def headers(account: TestClient, email: str, password: str) -> dict[str, str]:
+        return {"Authorization": f"Bearer {_login(account, email, password)}"}
+
+    staff = headers(client, settings.demo_staff_email, _STAFF_PASSWORD)
+    doctor = headers(client, settings.demo_clinician_email, _CLINICIAN_PASSWORD)
+    main = headers(client, admin.email, _STAFF_PASSWORD)
+    other_app = create_app(settings.model_copy(update={"demo_org_slug": other_clinic.slug}))
+    other_app.dependency_overrides[get_session] = client.app.dependency_overrides[get_session]
+    foreign = headers(TestClient(other_app), other_admin.email, _STAFF_PASSWORD)
+    patient = client.post(
+        "/api/v1/demo/patients",
+        headers=staff,
+        json={"display_name": "Fictional Archive Patient", "submission_id": str(uuid4())},
+    ).json()
+    visit = {"visit_date": "2026-01-08", "summary": "Fictional archive test visit."}
+    saved = client.post(
+        "/api/v1/demo/specialties/skin/cases",
+        headers=staff,
+        json={"patient_id": patient["id"], "submission_id": str(uuid4()), "visit": visit},
+    )
+    assert saved.status_code == 201
+    case_id = saved.json()["id"]
+    path = f"/api/v1/cases/{case_id}"
+
+    assert client.delete(path).status_code == 401
+    assert client.delete(path, headers=staff).status_code == 403
+    assert client.delete(path, headers=doctor).status_code == 403
+    assert client.delete(path, headers=foreign).status_code == 404
+    assert client.delete("/api/v1/cases/invalid", headers=main).status_code == 422
+    with factory.begin() as session:
+        case = session.get(Case, UUID(case_id))
+        assert case is not None
+        case.status = "processing"
+    pending = client.delete(path, headers=main)
+    assert pending.status_code == 409
+    assert pending.json()["type"] == "urn:dermaguard:case-processing"
+    with factory.begin() as session:
+        case = session.get(Case, UUID(case_id))
+        assert case is not None
+        assert case.status == "processing"
+        case.status = "draft"
+
+    review = client.post(f"{path}/review", headers=doctor, json={"decision": "accept"})
+    assert review.status_code == 201
+    saved_review = client.get(path, headers=staff).json()["review"]
+    assert saved_review["id"] == review.json()["id"]
+    assert client.delete(path, headers=main).status_code == 204
+    assert client.delete(path, headers=main).status_code == 204
+    detail = client.get(path, headers=staff).json()
+    assert detail["status"] == "archived"
+    assert detail["review"] == saved_review
+    assert detail["metadata"]["visit"] == visit
+    archived_for_doctor = client.get(path, headers=doctor).json()
+    assert archived_for_doctor["can_edit_visit_notes"] is False
+    assert archived_for_doctor["can_review"] is False
+    history = client.get("/api/v1/demo/cases/history?specialty=skin", headers=staff).json()
+    assert history[0]["id"] == case_id and history[0]["status"] == "archived"
+    timeline = client.get(f"/api/v1/demo/patients/{patient['id']}/timeline", headers=staff).json()
+    assert timeline["visits"][0]["id"] == case_id
+    assert timeline["visits"][0]["status"] == "archived"
+
+    with factory() as session:
+        event = session.scalars(
+            select(AuditEvent).where(
+                AuditEvent.org_id == clinic.id,
+                AuditEvent.entity_id == UUID(case_id),
+                AuditEvent.action == "case.archive",
+            )
+        ).one()
+        assert event.actor_id == admin.id
+        assert event.entity_type == "case"
+        assert event.request_id
+
+
 @pytest.mark.parametrize(
     "access_plan, expected_status", [("paid_demo", "processing"), ("free", "draft")]
 )
@@ -229,6 +329,7 @@ def test_mri_intake_uses_specialty_and_entitlement(
     assert options["model_predictions_enabled"] == (access_plan == "paid_demo")
     assert not options["image_required"]
     assert options["sample_ids"] == []
+    assert options["metadata_schema"]["properties"]["sex"]["enum"] == ["male", "female"]
     patient = client.post(
         "/api/v1/demo/specialties/brain_mri/patients",
         headers=headers,
@@ -253,7 +354,11 @@ def test_mri_intake_uses_specialty_and_entitlement(
     png = (
         Path(__file__).resolve().parents[2] / "docs/demo/images/synthetic-lesion-example-02.png"
     ).read_bytes()
-    body = {"submission_id": str(uuid4()), "patient_id": patient["id"], "metadata": {"age": 30}}
+    body = {
+        "submission_id": str(uuid4()),
+        "patient_id": patient["id"],
+        "metadata": {"age": 30, "sex": "female"},
+    }
     path = "/api/v1/demo/cases/photo?specialty=brain_mri"
 
     def upload(submission: dict[str, object], contents: bytes, url: str = path):
@@ -266,6 +371,8 @@ def test_mri_intake_uses_specialty_and_entitlement(
 
     assert client.post(path).status_code == 401
     assert upload({**body, "patient_id": other_patient_id}, png).status_code == 404
+    for value in ("other", "unknown"):
+        assert upload({**body, "metadata": {"sex": value}}, png).status_code == 422
     assert upload(body, b"invalid slice").status_code == 415
     assert upload(body, png, "/api/v1/demo/cases/photo?specialty=dental").status_code == 404
     case = upload(body, png)
@@ -273,6 +380,7 @@ def test_mri_intake_uses_specialty_and_entitlement(
     assert case.json()["module_code"] == "brain_mri"
     assert case.json()["status"] == expected_status
     detail = client.get(f"/api/v1/cases/{case.json()['id']}", headers=headers).json()
+    assert detail["metadata"] == body["metadata"]
     assert len(detail["images"]) == 1
     assert len(detail["predictions"]) == (1 if access_plan == "paid_demo" else 0)
     record = client.post(
@@ -355,6 +463,47 @@ def _login(client: TestClient, email: str, password: str) -> str:
     return str(response.json()["access_token"])
 
 
+def test_public_pricing_catalog_lists_scan_bundles_and_features() -> None:
+    client = TestClient(create_app(Settings(app_env="test")))
+
+    response = client.get("/api/v1/billing/plans")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "plans": [
+            {
+                "code": "single",
+                "scans": 1,
+                "price_piastres": 3_500,
+                "users": None,
+                "storage_gb": None,
+            },
+            {"code": "starter", "scans": 25, "price_piastres": 82_500, "users": 3, "storage_gb": 5},
+            {
+                "code": "growth",
+                "scans": 50,
+                "price_piastres": 155_000,
+                "users": 15,
+                "storage_gb": 50,
+            },
+            {
+                "code": "pro",
+                "scans": 150,
+                "price_piastres": 435_000,
+                "users": 60,
+                "storage_gb": 250,
+            },
+            {
+                "code": "max",
+                "scans": 300,
+                "price_piastres": 810_000,
+                "users": None,
+                "storage_gb": None,
+            },
+        ],
+    }
+
+
 def test_free_clinic_saves_photos_without_predictions_until_the_configured_limit(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -365,10 +514,6 @@ def test_free_clinic_saves_photos_without_predictions_until_the_configured_limit
         "Authorization": f"Bearer {_login(client, settings.demo_staff_email, _STAFF_PASSWORD)}"
     }
     assert client.get("/api/v1/billing/status").status_code == 401
-    catalog = client.get("/api/v1/billing/plans").json()
-    assert catalog["free_photo_limit"] == 3
-    assert catalog["plans"][0]["model_predictions"] is False
-    assert catalog["plans"][1]["model_predictions"] is True
 
     patient = client.post(
         "/api/v1/patients", headers=headers, json={"display_label": "SYN-FREE"}
@@ -453,14 +598,14 @@ def test_worker_results_are_tenant_scoped_and_review_is_separate(
         calls.append(module_code)
         return PredictionResult(
             probabilities={
-                "malignancy.benign": 0.1,
-                "malignancy.malignant": 0.9,
+                "disease.benign": 0.1,
+                "disease.malignant": 0.9,
                 "lesion_type.mel": 0.5,
                 "lesion_type.nv": 0.5,
             },
             top3=[{"stage": "lesion_type", "class": "mel", "probability": 0.5}],
             model_versions={
-                "malignancy": ModelVersion("binary-demo", "a" * 64),
+                "disease": ModelVersion("disease-demo", "a" * 64),
                 "lesion_type": ModelVersion("type-demo", "b" * 64),
             },
             needs_specialist=True,
@@ -564,6 +709,8 @@ def test_worker_results_are_tenant_scoped_and_review_is_separate(
     prediction = result["predictions"][0]
     assert prediction["status"] == "completed"
     assert prediction["needs_specialist"] is True
+    assert prediction["details"]["stages"] == ["disease", "lesion_type"]
+    assert prediction["details"]["model_versions"]["disease"]["version"] == "disease-demo"
     assert prediction["details"]["model_versions"]["lesion_type"]["sha256"] == "b" * 64
     assert prediction["details"]["high_risk_alert"] is True
     image_route = f"{route}/images/{result['images'][0]['id']}/url"
@@ -638,12 +785,14 @@ def test_demo_intake_queues_a_private_sample_once(
     assert options.status_code == 200
     assert options.json()["patients"] == [patient]
     assert options.json()["sample_ids"] == ["01", "02"]
-    assert set(options.json()["metadata_schema"]["properties"]) == {"age", "sex", "lesion_size_mm"}
+    fields = options.json()["metadata_schema"]["properties"]
+    assert set(fields) == {"age", "sex", "lesion_size_mm"}
+    assert fields["sex"]["enum"] == ["male", "female"]
     payload = {
         "submission_id": "a5b49570-b74d-4522-9715-ea704ffd5c1e",
         "patient_id": patient["id"],
         "sample_id": "01",
-        "metadata": {"age": 37, "sex": "unknown"},
+        "metadata": {"age": 37, "sex": "male"},
     }
     assert (
         client.post(
@@ -657,7 +806,13 @@ def test_demo_intake_queues_a_private_sample_once(
         ).status_code
         == 422
     )
-    for metadata in ({"age": 121}, {"age": True}, {"symptoms": "synthetic"}):
+    for metadata in (
+        {"age": 121},
+        {"age": True},
+        {"symptoms": "synthetic"},
+        {"sex": "other"},
+        {"sex": "unknown"},
+    ):
         assert (
             client.post(
                 "/api/v1/demo/cases", headers=headers, json={**payload, "metadata": metadata}

@@ -9,7 +9,7 @@ import pytest
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 _MODEL_PATHS = (
-    _PROJECT_ROOT / "benign_&_malignant_model.keras",
+    _PROJECT_ROOT / "new_skin.2.keras",
     _PROJECT_ROOT / "best_model_final.keras",
 )
 
@@ -28,7 +28,5 @@ def test_local_skin_artifacts_pass_synthetic_tensor_contract() -> None:
         text=True,
         timeout=600,
     )
-    assert "binary: PASS" in result.stdout
+    assert "disease: PASS" in result.stdout
     assert "type: PASS" in result.stdout
-    if (_PROJECT_ROOT / "new_skin.2.keras").is_file():
-        assert "disease: PASS" in result.stdout

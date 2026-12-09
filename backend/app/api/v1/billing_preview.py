@@ -23,9 +23,9 @@ def _preview_settings(request: Request) -> Settings:
     return settings
 
 
-@router.get("/plans", response_model=PricingCatalog)
-async def plans(settings: Annotated[Settings, Depends(_preview_settings)]) -> PricingCatalog:
-    return billing_preview.pricing_catalog(settings)
+@router.get("/plans", response_model=PricingCatalog, dependencies=[Depends(_preview_settings)])
+async def plans() -> PricingCatalog:
+    return billing_preview.pricing_catalog()
 
 
 @router.get("/status", response_model=BillingPreview)

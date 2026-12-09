@@ -42,16 +42,15 @@ Set `PORT=8000`, `SECURE_COOKIES=true`, and a generated `SECRET_KEY` of at least
 
 ## Private model files
 
-Mount a volume at `/models` on `worker`. Upload the four files to that volume over the authenticated Railway CLI or another private transfer authorized by the project owner. The worker runs as UID `10001`, which needs read access to the files and execute access to the directory.
+Mount a volume at `/models` on `worker`. Upload the three files to that volume over the authenticated Railway CLI or another private transfer authorized by the project owner. The worker runs as UID `10001`, which needs read access to the files and execute access to the directory.
 
 - `new_skin.2.keras`
-- `benign_&_malignant_model.keras`
 - `best_model_final.keras`
 - `mri.keras`
 
 The worker checks the model hashes and fails startup if a selected model cannot load. Wait for `demo_prediction_worker_ready` in the worker log. The model weights and training notebooks belong outside Git and the Docker build context.
 
-The four files occupy about 938 MiB, and the local model process peaked at about 3.1 GiB of resident memory. Allow about 4 GiB for the worker initially and verify its actual memory use on Railway. Before provisioning, check the workspace's effective limits for four services, a 1.5 GB worker volume in addition to the database volume, and at least 4 GiB of worker memory. Railway's `subscriptionPlanLimit` workspace API field reports these limits. The full stack exceeds the Free tier's limits, and the workspace's effective limits may differ from those listed for its plan. [Railway Free plan limits](https://docs.railway.com/pricing/free-plan)
+The three files occupy about 764 MiB. Allow about 4 GiB for the worker initially and verify its actual memory use on Railway. Before provisioning, check the workspace's effective limits for four services, a 1.5 GB worker volume in addition to the database volume, and at least 4 GiB of worker memory. Railway's `subscriptionPlanLimit` workspace API field reports these limits. The full stack exceeds the Free tier's limits, and the workspace's effective limits may differ from those listed for its plan. [Railway Free plan limits](https://docs.railway.com/pricing/free-plan)
 
 ## Share and verify
 

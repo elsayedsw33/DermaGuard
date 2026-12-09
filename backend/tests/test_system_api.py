@@ -1,6 +1,7 @@
 """System endpoint and safe error response behavior."""
 
 import logging
+from io import StringIO
 
 import pytest
 from app.core.config import Settings
@@ -78,7 +79,7 @@ def test_validation_error_does_not_echo_input() -> None:
     assert "synthetic-sensitive-value" not in response.text
 
 
-def test_unexpected_error_is_sanitized() -> None:
+def test_unexpected_error_is_sanitized(capsys: pytest.CaptureFixture[str]) -> None:
     """Unhandled errors do not expose exception messages to the caller."""
 
     app = create_app(Settings())
@@ -93,3 +94,41 @@ def test_unexpected_error_is_sanitized() -> None:
     assert response.headers["content-type"].startswith("application/problem+json")
     assert response.json()["detail"] == "An unexpected error occurred."
     assert "synthetic-sensitive-value" not in response.text
+    api_log = capsys.readouterr().out
+    assert "unhandled_exception" in api_log
+    assert "RuntimeError" in api_log
+    assert response.headers["x-request-id"] in api_log
+    assert "synthetic-sensitive-value" not in api_log
+
+
+def test_uvicorn_exception_log_does_not_expose_patient_data() -> None:
+    """Exercise the server logger that receives exceptions re-raised by Starlette."""
+
+    app = create_app(Settings())
+
+    @app.get("/unexpected-error")
+    async def unexpected_error() -> None:
+        raise RuntimeError("fictional-patient-visit-summary") from ValueError(
+            "fictional-patient-name"
+        )
+
+    log_output = StringIO()
+    handler = logging.StreamHandler(log_output)
+    server_logger = logging.getLogger("uvicorn.error")
+    server_logger.addHandler(handler)
+    try:
+        try:
+            TestClient(app).get("/unexpected-error")
+        except RuntimeError:
+            server_logger.exception("Exception in ASGI application\n")
+        else:
+            pytest.fail("Expected the unhandled error to propagate to the server")
+        server_logger.error("Synthetic server diagnostic")
+    finally:
+        server_logger.removeHandler(handler)
+
+    server_log = log_output.getvalue()
+    assert "fictional-patient" not in server_log
+    assert "Traceback" not in server_log
+    assert "RuntimeError" in server_log
+    assert "Synthetic server diagnostic" in server_log

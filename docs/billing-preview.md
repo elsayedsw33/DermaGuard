@@ -1,6 +1,6 @@
 # Billing preview
 
-The [pricing page](http://127.0.0.1:4173/pricing) uses the draft EGP prices in PRD §6. Choose a billing period and a plan to see its details in [Subscription](http://127.0.0.1:4173/app/billing) after signing in. Subscription shows the clinic's current access separately from the selected plan preview. Plan previews carry no billing or access changes.
+The pricing page shows five scan bundles with EGP totals, scan counts, storage, user seats where specified, and clinic features. Choose a bundle to see its details in Subscription after signing in. Checkout, trial activation, and automatic price increases are deferred. [Pricing page](http://127.0.0.1:4173/pricing) · [Subscription](http://127.0.0.1:4173/app/billing)
 
 `DEMO_ACCESS_PLAN=free` enables normal clinic records and a provisional allowance of saved photos. `DEMO_FREE_PHOTO_LIMIT` controls the total per clinic and defaults to `3`. Uploaded photos and saved sample photos count toward the allowance. Free clinics can keep saving visits without a photo. The model worker skips inference in Free mode. `DEMO_ACCESS_PLAN=paid_demo` in the local API and worker enables photo prediction for demonstrations. These settings configure synthetic demo access. Merchant checkout and recurring billing are pending.
 

@@ -257,6 +257,7 @@ export function ClinicPatientDirectory({
       {adding && (
         <div className="demo-inline-patient">
           <DemoPatientForm
+            knownPatients={patients.data ?? []}
             pending={add.isPending}
             onAdd={add.mutateAsync}
             onCancel={() => setAdding(false)}

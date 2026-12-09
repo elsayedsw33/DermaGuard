@@ -7,9 +7,6 @@ import type { PricingPlan, TokenResponse } from "../../api/demo";
 import { errorKey } from "./demo-errors";
 import "./demo-billing.css";
 
-const periods = ["monthly", "yearly"] as const;
-type Period = (typeof periods)[number];
-
 function usePricingCatalog() {
   return useQuery({
     queryKey: ["pricing-catalog"],
@@ -36,99 +33,66 @@ function BillingError({
   );
 }
 
-function PlanPrice({ plan, period }: { plan: PricingPlan; period: Period }) {
+function PlanDetails({ plan }: { plan: PricingPlan }) {
   const { t, i18n } = useTranslation();
-  const price =
-    period === "yearly" ? plan.yearly_piastres : plan.monthly_piastres;
+  const number = new Intl.NumberFormat(i18n.resolvedLanguage);
   const currency = new Intl.NumberFormat(i18n.resolvedLanguage, {
     style: "currency",
     currency: "EGP",
     currencyDisplay: "code",
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
   });
+  const price = plan.price_piastres / 100;
+  const storage =
+    plan.storage_gb == null
+      ? t(
+          plan.code === "max"
+            ? "demo.billing.customStorage"
+            : "demo.billing.privateStorage",
+        )
+      : t("demo.billing.storage", { number: number.format(plan.storage_gb) });
   return (
-    <p className="billing-price">
-      <strong dir="auto">
-        {price == null
-          ? t("demo.billing.customPrice")
-          : currency.format(price / 100)}
-      </strong>
-      {price != null && price > 0 && (
-        <span>{t(`demo.billing.perPeriod.${period}`)}</span>
-      )}
-    </p>
+    <>
+      <p className="billing-price">
+        <strong dir="auto">{currency.format(price)}</strong>
+      </p>
+      <ul className="billing-plan-features" role="list">
+        <li>
+          {t("demo.billing.scans", {
+            count: plan.scans,
+            number: number.format(plan.scans),
+          })}
+        </li>
+        <li>{storage}</li>
+        {plan.users != null && (
+          <li>
+            {t("demo.billing.users", { number: number.format(plan.users) })}
+          </li>
+        )}
+        <li>{t("demo.billing.modelFeature")}</li>
+        <li>{t("demo.billing.records")}</li>
+        <li>{t("demo.billing.doctorReviews")}</li>
+        {plan.code === "max" && <li>{t("demo.billing.enterpriseFeature")}</li>}
+      </ul>
+    </>
   );
 }
 
-function PlanCard({
-  plan,
-  period,
-  freePhotoLimit,
-}: {
-  plan: PricingPlan;
-  period: Period;
-  freePhotoLimit: number;
-}) {
-  const { t, i18n } = useTranslation();
-  const number = new Intl.NumberFormat(i18n.resolvedLanguage);
+function PlanCard({ plan }: { plan: PricingPlan }) {
+  const { t } = useTranslation();
   const name = t(`demo.billing.plans.${plan.code}`);
-  const features = plan.model_predictions
-    ? [
-        t("demo.billing.modelFeature"),
-        ...(plan.users == null
-          ? []
-          : [
-              t("demo.billing.users", {
-                count: plan.users,
-                number: number.format(plan.users),
-              }),
-            ]),
-        ...(plan.analyses_per_month == null
-          ? []
-          : [
-              t("demo.billing.analyses", {
-                number: number.format(plan.analyses_per_month),
-              }),
-            ]),
-        ...(plan.storage_gb == null
-          ? []
-          : [
-              t("demo.billing.storage", {
-                number: number.format(plan.storage_gb),
-              }),
-            ]),
-        ...(plan.code === "enterprise"
-          ? [t("demo.billing.enterpriseFeature")]
-          : []),
-      ]
-    : [
-        t("demo.billing.savedPhotos", {
-          count: freePhotoLimit,
-          number: number.format(freePhotoLimit),
-        }),
-        t("demo.billing.records"),
-        t("demo.billing.doctorReviews"),
-        t("demo.billing.storageOnly"),
-      ];
   return (
     <article
       className="billing-plan-card"
       aria-labelledby={`plan-${plan.code}`}
     >
       <h2 id={`plan-${plan.code}`}>{name}</h2>
-      <PlanPrice plan={plan} period={period} />
-      <ul className="billing-plan-features">
-        {features.map((feature) => (
-          <li key={feature}>
-            <span className="billing-tick" aria-hidden="true" />
-            <span>{feature}</span>
-          </li>
-        ))}
-      </ul>
+      <PlanDetails plan={plan} />
       <Link
         className="primary-button billing-plan-action"
         aria-label={t("demo.billing.previewNamedPlan", { plan: name })}
-        to={`/app/billing?plan=${plan.code}&period=${period}`}
+        to={`/app/billing?plan=${plan.code}`}
       >
         {t("demo.billing.previewPlan")}
       </Link>
@@ -138,32 +102,12 @@ function PlanCard({
 
 export function PricingPage() {
   const { t } = useTranslation();
-  const [params, setParams] = useSearchParams();
-  const period = params.get("period") === "yearly" ? "yearly" : "monthly";
   const catalog = usePricingCatalog();
   return (
     <section className="billing-pricing" aria-labelledby="pricing-title">
       <header className="billing-pricing-heading">
-        <div>
-          <h1 id="pricing-title">{t("demo.billing.pricing")}</h1>
-          <p>{t("demo.billing.intro")}</p>
-        </div>
-        <div
-          className="billing-period"
-          role="group"
-          aria-label={t("demo.billing.period")}
-        >
-          {periods.map((value) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={value === period}
-              onClick={() => setParams({ period: value }, { replace: true })}
-            >
-              {t(`demo.billing.periods.${value}`)}
-            </button>
-          ))}
-        </div>
+        <h1 id="pricing-title">{t("demo.billing.pricing")}</h1>
+        <p>{t("demo.billing.intro")}</p>
       </header>
       {catalog.isPending && <p role="status">{t("demo.loading")}</p>}
       {catalog.error && (
@@ -173,21 +117,11 @@ export function PricingPage() {
         />
       )}
       {catalog.data && (
-        <>
-          <div className="billing-plan-grid">
-            {catalog.data.plans.map((plan) => (
-              <PlanCard
-                key={plan.code}
-                plan={plan}
-                period={period}
-                freePhotoLimit={catalog.data.free_photo_limit}
-              />
-            ))}
-          </div>
-          <p className="billing-terms">
-            {t("demo.billing.terms")} {t("demo.billing.provisionalLimit")}
-          </p>
-        </>
+        <div className="billing-plan-grid">
+          {catalog.data.plans.map((plan) => (
+            <PlanCard key={plan.code} plan={plan} />
+          ))}
+        </div>
       )}
     </section>
   );
@@ -202,7 +136,6 @@ export function SubscriptionPage({
 }) {
   const { t, i18n } = useTranslation();
   const [params] = useSearchParams();
-  const period = params.get("period") === "yearly" ? "yearly" : "monthly";
   const catalog = usePricingCatalog();
   const selected = catalog.data?.plans.find(
     (plan) => plan.code === params.get("plan"),
@@ -282,25 +215,12 @@ export function SubscriptionPage({
             <>
               <div className="billing-selection-labels">
                 <strong>{t(`demo.billing.plans.${selected.code}`)}</strong>
-                {selected.code !== "free" && selected.code !== "enterprise" && (
-                  <span>{t(`demo.billing.periods.${period}`)}</span>
-                )}
               </div>
-              <PlanPrice plan={selected} period={period} />
-              <p>
-                {t(
-                  selected.code === "free"
-                    ? "demo.billing.provisionalLimit"
-                    : "demo.billing.terms",
-                )}
-              </p>
+              <PlanDetails plan={selected} />
             </>
           )}
           {catalog.data && !selected && <p>{t("demo.billing.pickPlan")}</p>}
-          <Link
-            className="quiet-button billing-compare-link"
-            to={`/pricing?period=${period}`}
-          >
+          <Link className="quiet-button billing-compare-link" to="/pricing">
             {t("demo.billing.comparePlans")}
           </Link>
         </section>

@@ -209,7 +209,7 @@ class AuditEvent(Base):
         Index("ix_audit_events_org_entity", "org_id", "entity_type", "entity_id"),
         CheckConstraint(
             "action IN ('patient.create', 'patient.read', 'case.create', "
-            "'case.read', 'case.list', 'review.submit', 'case.visit_notes.update')",
+            "'case.read', 'case.list', 'review.submit', 'case.visit_notes.update', 'case.archive')",
             name="audit_event_action",
         ),
     )

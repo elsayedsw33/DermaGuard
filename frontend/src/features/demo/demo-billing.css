@@ -25,11 +25,6 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 1.2rem;
   padding: clamp(1.25rem, 3.15vw, 2.9rem);
   border: 1px solid #c2e1e2;
   border-radius: 1.05rem;
@@ -67,31 +62,6 @@
   font-size: clamp(1rem, 1.6vw, 1.32rem);
 }
 
-.billing-period {
-  display: inline-flex;
-  padding: 0.25rem;
-  border: 1px solid #94babe;
-  border-radius: 0.95rem;
-  background: #f9fdfd;
-}
-
-.billing-period button {
-  min-block-size: 44px;
-  padding-inline: clamp(0.75rem, 2vw, 1.6rem);
-  border: 0;
-  border-radius: 0.72rem;
-  background: transparent;
-  color: var(--billing-ink);
-  font: inherit;
-  font-weight: 650;
-  cursor: pointer;
-}
-
-.billing-period button[aria-pressed="true"] {
-  background: var(--billing-teal);
-  color: #fff;
-}
-
 .billing-plan-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -112,7 +82,6 @@
 .billing-plan-card {
   display: flex;
   flex-direction: column;
-  min-block-size: 24rem;
 }
 
 .billing-plan-card h2,
@@ -122,11 +91,7 @@
 }
 
 .billing-price {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.16rem 0.4rem;
-  margin-block: 0.9rem 0;
+  margin-block-start: 0.9rem;
 }
 
 .billing-price strong {
@@ -135,18 +100,6 @@
   font-weight: 750;
   line-height: 1.12;
   overflow-wrap: anywhere;
-}
-
-.billing-price > span {
-  color: #40586a;
-  font-size: 0.88rem;
-}
-
-.billing-plan-card .billing-price {
-  flex-direction: column;
-  flex-wrap: nowrap;
-  align-items: flex-start;
-  min-block-size: 4.5rem;
 }
 
 .billing-plan-features,
@@ -167,7 +120,8 @@
   overflow-wrap: anywhere;
 }
 
-.billing-tick {
+.billing-plan-features li::before {
+  content: "";
   flex: none;
   inline-size: 0.75rem;
   block-size: 0.42rem;
@@ -176,7 +130,7 @@
   transform: translateY(-0.14rem) rotate(-45deg);
 }
 
-.billing-tick:dir(rtl) {
+.billing-plan-features li:dir(rtl)::before {
   transform: translateY(-0.14rem) scaleX(-1) rotate(45deg);
 }
 
@@ -190,11 +144,6 @@
 
 .billing-plan-action {
   margin-block-start: auto;
-}
-
-.billing-terms {
-  color: #40586a;
-  font-size: 0.94rem;
 }
 
 .billing-session {
@@ -281,13 +230,5 @@
   .billing-plan-grid {
     grid-template-columns: 1fr;
     grid-auto-rows: auto;
-  }
-
-  .billing-plan-card {
-    min-block-size: auto;
-  }
-
-  .billing-plan-card .billing-price {
-    min-block-size: auto;
   }
 }

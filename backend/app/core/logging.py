@@ -24,6 +24,18 @@ class JsonLogFormatter(logging.Formatter):
         return json.dumps(log_data, ensure_ascii=False, separators=(",", ":"))
 
 
+def _sanitize_uvicorn_exception(record: logging.LogRecord) -> bool:
+    # Uvicorn has its own console handler, which can print exceptions re-raised by Starlette.
+    if record.exc_info:
+        exception_class = record.exc_info[0]
+        record.msg = "Server exception (%s)"
+        record.args = (exception_class.__name__ if exception_class else "unknown",)
+        record.exc_info = None
+        record.exc_text = None
+        record.stack_info = None
+    return True
+
+
 def configure_logging(level: str) -> None:
     """Configure root logging with a JSON formatter and the requested severity."""
 
@@ -37,3 +49,4 @@ def configure_logging(level: str) -> None:
         logging.getLogger(logger_name).setLevel(logging.WARNING)
     for logger_name in ("httpx", "httpx2", "uvicorn.access"):
         logging.getLogger(logger_name).disabled = True
+    logging.getLogger("uvicorn.error").addFilter(_sanitize_uvicorn_exception)

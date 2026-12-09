@@ -46,7 +46,7 @@ uvicorn app.main:app --reload --port 8000
 
 The seed creates the clinic's clinician and staff accounts. The example environment also enables a clinic administrator and a second clinician. Use **Clinic administration** to assign doctors to specialties. The server requires an active specialty assignment before a doctor can accept, decline, or save an AI review. [Demo accounts and setup](docs/demo/run-guide.md)
 
-Open **Pricing** to compare the draft EGP plans or **Subscription** to preview a plan and see the clinic's current demo access. [Free allowance and Egyptian payment options](docs/billing-preview.md)
+Open **Pricing** to compare scan bundles in EGP or **Subscription** to preview a bundle and see the clinic's current demo access. [Billing preview](docs/billing-preview.md)
 
 Open the [demo](http://127.0.0.1:5173/), sign in, and choose a specialty. Add a fictional patient by name, or select an existing patient in **New case**. The case stores the optional visit date and examining doctor, and appears under the patient's name in the specialty's history. Skin accepts synthetic JPEG, PNG, and WebP uploads or bundled samples. Brain MRI accepts a synthetic JPEG or PNG slice when enabled. Images are sanitized and stored privately. Paid demo access queues predictions for clinician review.
 
@@ -90,7 +90,11 @@ npm run test:e2e
 
 The tests add a synthetic Skin case, wait for the local models, and verify that the clinician review and the original model output persist after signing in again. They also save a named Dental patient and visit, then verify that Brain cannot access the Dental case. The tests default to `http://127.0.0.1:5173` and the example clinician credentials. Set `DEMO_E2E_URL` to use a different loopback port and set `DEMO_CLINICIAN_EMAIL` and `DEMO_CLINICIAN_PASSWORD` if you seeded a different local login. If using an installed Chrome or Edge browser, set `DEMO_E2E_CHANNEL` to `chrome` or `msedge`.
 
-When the local worker uses `DEMO_PREDICTION_PROFILE=disease_first`, set `DEMO_E2E_DISEASE_FIRST=true` for the browser tests. They then verify the six-group stage in the saved Skin result. [Demo run guide](docs/demo/run-guide.md)
+The browser tests verify that Skin v2's six-group result appears on the open case page. [Demo run guide](docs/demo/run-guide.md)
+
+## Patient data in error logs
+
+Use fictional records and synthetic images in the demo. When an API request fails unexpectedly, the application logs the request ID and exception type. Uvicorn's exception records omit the exception message and traceback, which can contain clinical data. Use the `X-Request-ID` response header to find the corresponding application log entry.
 
 ## Contribution workflow
 

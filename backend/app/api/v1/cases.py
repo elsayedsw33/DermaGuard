@@ -443,6 +443,20 @@ async def get_case(
     )
 
 
+@router.delete("/cases/{case_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def archive_case(
+    case_id: UUID,
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_session)],
+    user: Annotated[AuthenticatedUser, Depends(get_current_user)],
+) -> Response:
+    """Move a case into the clinic archive through the main clinic account."""
+    await case_service.archive_case(session, user=user, request=request, case_id=case_id)
+    return Response(
+        status_code=status.HTTP_204_NO_CONTENT, headers={"Cache-Control": "private, no-store"}
+    )
+
+
 @router.put("/cases/{case_id}/visit-notes", response_model=VisitNotes)
 async def update_visit_notes(
     case_id: UUID,

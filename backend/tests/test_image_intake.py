@@ -1,11 +1,15 @@
 """Synthetic checks for image validation, metadata removal, and private storage."""
 
+import asyncio
 from io import BytesIO
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
+from app.core.config import Settings
 from app.ml.adapters.raster import ImageValidationError, sanitize_image
 from app.ml.registry import read_module_manifest
+from app.models.cases import CaseImage
+from app.services.images import sign_case_image
 from app.storage.s3 import S3ObjectStore
 from PIL import Image
 
@@ -114,6 +118,25 @@ def test_virtual_hosted_bucket_uses_the_bucket_name_in_the_signed_host() -> None
     url = urlsplit(store.signed_get_url(key="synthetic.png", expires_in=60))
     assert url.hostname == "fictional-private-bucket.storage.example.invalid"
     assert url.path == "/synthetic.png"
+
+
+def test_signed_image_uses_the_configured_browser_origin() -> None:
+    settings = Settings(
+        s3_endpoint="http://storage.internal:9000",
+        s3_signed_read_endpoint="https://demo.example.invalid",
+        s3_bucket="fictional-private-bucket",
+        s3_addressing_style="path",
+    )
+    image = CaseImage(storage_key="synthetic.png")
+
+    url = urlsplit(asyncio.run(sign_case_image(image, settings=settings)))
+
+    assert url.scheme == "https"
+    assert url.netloc == "demo.example.invalid"
+    assert url.path == "/fictional-private-bucket/synthetic.png"
+    signature = parse_qs(url.query)
+    assert signature["X-Amz-Expires"] == ["60"]
+    assert signature["X-Amz-SignedHeaders"] == ["host"]
 
 
 def test_mri_accepts_opaque_rgba_exports_and_rejects_transparency() -> None:

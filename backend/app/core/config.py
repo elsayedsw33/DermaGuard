@@ -3,8 +3,9 @@
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
-from pydantic import Field, SecretStr, model_validator
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -18,6 +19,7 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://clinic:clinic@localhost:5432/dermaguard"
     models_dir: Path = Path("..")
     s3_endpoint: str = "http://localhost:9000"
+    s3_signed_read_endpoint: str | None = None
     s3_bucket: str = "dermaguard-private"
     s3_access_key: str = "minioadmin"
     s3_secret_key: SecretStr = SecretStr("minioadmin")
@@ -54,6 +56,23 @@ class Settings(BaseSettings):
         extra="ignore",
         hide_input_in_errors=True,
     )
+
+    @field_validator("s3_signed_read_endpoint")
+    @classmethod
+    def validate_signed_read_endpoint(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        endpoint = urlsplit(value)
+        if (
+            endpoint.scheme != "https"
+            or not endpoint.hostname
+            or endpoint.username is not None
+            or endpoint.path not in {"", "/"}
+            or endpoint.query
+            or endpoint.fragment
+        ):
+            raise ValueError("S3_SIGNED_READ_ENDPOINT must be an HTTPS origin.")
+        return value.rstrip("/")
 
     @model_validator(mode="after")
     def validate_auth_settings(self) -> "Settings":

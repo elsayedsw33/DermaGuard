@@ -13,19 +13,11 @@ from types import ModuleType
 import numpy as np
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[1]
-_ARTIFACTS = (
-    (
-        "binary",
-        "benign_&_malignant_model.keras",
-        2,
-        "58eaa30eea97d4b25014a304a288ab32dcaeb153458507114217e01b8e2d20fd",
-    ),
-    (
-        "type",
-        "best_model_final.keras",
-        8,
-        "a71aedac0c1b729aaaaaf2c68b916171f4fffee3a4f37581b2b590194aaf2d6f",
-    ),
+_LESION_ARTIFACT = (
+    "type",
+    "best_model_final.keras",
+    8,
+    "a71aedac0c1b729aaaaaf2c68b916171f4fffee3a4f37581b2b590194aaf2d6f",
 )
 _DISEASE_ARTIFACT = (
     "disease",
@@ -96,13 +88,9 @@ def main() -> None:
     os.environ.setdefault("TF_NUM_INTEROP_THREADS", threads)
     import tensorflow as tf
 
-    if args.disease_only:
-        _check_artifact(*_DISEASE_ARTIFACT, size=512, tf=tf)
-    else:
-        for artifact in _ARTIFACTS:
-            _check_artifact(*artifact, tf=tf)
-        if (_PROJECT_ROOT / _DISEASE_ARTIFACT[1]).is_file():
-            _check_artifact(*_DISEASE_ARTIFACT, size=512, tf=tf)
+    _check_artifact(*_DISEASE_ARTIFACT, size=512, tf=tf)
+    if not args.disease_only:
+        _check_artifact(*_LESION_ARTIFACT, tf=tf)
     print("Synthetic tensor checks passed; output class mappings still require confirmation.")
 
 
